@@ -293,7 +293,7 @@ def hierarchy_data():
         cached = hierarchy_data_cache["payload"]
         if cached and time.monotonic() - hierarchy_data_cache["loaded_at"] < HAZARD_REFRESH_SECONDS:
             return jsonify(cached)
-    source, connection = "Multi-Hazard API live weather feed", "offline"
+    source, connection = "Multi-Hazard API risk assessment feed", "offline"
     locations, coverage_states, shelters = [], [], []
     updated_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     live_count = 0
@@ -334,10 +334,13 @@ def hierarchy_data():
             shelters = _hazard_api_json("/api/shelters/capacity")
         except (urllib.error.URLError, TimeoutError, ValueError, OSError):
             shelters = []
-        connection = "connected" if live_count else "stale"
+        assessment_count = len(locations)
+        connection = "connected" if assessment_count else "offline"
+        if not live_count and assessment_count:
+            source = "Multi-Hazard API risk assessments; current weather details unavailable"
         hazard_sync_status["last_attempt"] = updated_at
-        hazard_sync_status["last_success"] = updated_at if live_count else hazard_sync_status.get("last_success")
-        hazard_sync_status["error"] = None if live_count else "The connected API returned no current weather observations."
+        hazard_sync_status["last_success"] = updated_at if assessment_count else hazard_sync_status.get("last_success")
+        hazard_sync_status["error"] = None if live_count else ("Risk assessments connected; current weather details are unavailable." if assessment_count else "The connected API returned no risk assessments.")
     except (urllib.error.URLError, TimeoutError, ValueError, OSError, AttributeError):
         locations = _hazard_fallback_locations()
         coverage_states, shelters = [], []
@@ -360,6 +363,7 @@ def hierarchy_data():
             continue
         seen.add(ident)
         live = bool(item.get("live_weather"))
+        api_assessment = connection != "offline" and source.startswith("Multi-Hazard API")
         score = item.get("risk_score")
         if score is None and not live:
             score = _offline_hazard_score(item)
@@ -374,7 +378,7 @@ def hierarchy_data():
             "priority":item.get("relocation_priority"),"priority_label":item.get("relocation_priority_label"),
             "relocation_reasons":item.get("relocation_reasons",[]),"recommended_actions":item.get("recommended_actions",[]),
             "shelter":item.get("nearest_shelter_id"),"shelter_assignment_note":item.get("shelter_assignment_note"),
-            "feature":item.get("feature_code","assessed_site"),"simulated":not live,"live_weather":live,
+            "feature":item.get("feature_code","assessed_site"),"simulated":not (live or api_assessment),"api_assessment":api_assessment,"live_weather":live,
             "weather_updated_at":updated_at if live else None,"weather_current":item.get("current") if live else None,
             "data_source_tag":item.get("data_source_tag")})
 
@@ -383,18 +387,18 @@ def hierarchy_data():
 
     hazard_alerts = [{"id":f"LIVE-{site['id']}","timestamp":updated_at,"severity":site["risk"].lower(),"location_id":site["id"],
         "village_name":site["name"],"region":site["state"],"title":f"LIVE {site['risk'].upper()} RISK: {site['name']}",
-        "message":f"Current weather-based risk score {site['risk_score']}/100 ({site.get('data_source_tag') or 'live weather'}). Confirm with official alerts.",
-        "trigger_factor":"Current weather refreshed from connected API"}
-        for site in clean if site.get("live_weather") and site.get("risk") in {"Critical","High"}]
+        "message":f"Upstream hazard assessment risk score {site['risk_score']}/100. Confirm with official alerts.",
+        "trigger_factor":"Risk assessment received from connected Multi-Hazard API"}
+        for site in clean if site.get("api_assessment") and site.get("risk") in {"Critical","High"}]
 
     simulations_today = 0
-    if live_count:
+    if connection == "connected":
         nodes, edges = _hierarchy_graph(clean, coverage_states)
         relays = [node for node in nodes if node["kind"] == "relay"]
         day = updated_at[:10]
         with hierarchy_lock:
             for site in clean:
-                if not site.get("live_weather") or site.get("risk") not in {"Critical","High"}:
+                if not site.get("api_assessment") or site.get("risk") not in {"Critical","High"}:
                     continue
                 key = (day, site["id"])
                 if key in hazard_simulated_days:
@@ -420,7 +424,7 @@ def hierarchy_data():
                     "location_id":site["id"],"location_name":site["name"],"relay_id":target["id"],"relay_name":target["name"],
                     "route":route,"route_names":names,"progress":len(route)-1,"status":"simulated_to_relay","created":updated_at,"phone_label":None}
                 hierarchy_messages.append(message)
-                hierarchy_events.append({"text":f"Daily live-risk simulation: {kind} notice for {site['name']} routed via {' -> '.join(names)}; no phone message sent.","kind":"message","time":updated_at})
+                hierarchy_events.append({"text":f"Daily upstream risk simulation: {kind} notice for {site['name']} routed via {' -> '.join(names)}; no phone message sent.","kind":"message","time":updated_at})
                 hazard_simulated_days.add(key)
                 site["simulation"]={"id":message["id"],"kind":kind,"status":message["status"],"route_names":names,"route_coords":route_coords}
                 simulations_today += 1
@@ -428,8 +432,8 @@ def hierarchy_data():
             del hierarchy_events[:-200]
 
     payload = {"locations":clean,"source":source,"connection":connection,"states":coverage_states,"state_centers":{},
-        "alerts":hazard_alerts,"shelters":shelters,"note":"Current weather and recalculated scores come from Open-Meteo through the connected API. Settlement coordinates and shelter records remain sample metadata; points are not verified hazard-zone boundaries. Daily route simulations stop at a relay and do not send phone messages.",
-        "updated_at":updated_at,"next_refresh_seconds":HAZARD_REFRESH_SECONDS,"live_location_count":live_count,
+        "alerts":hazard_alerts,"shelters":shelters,"note":"Risk assessments come from the connected Multi-Hazard API. Current weather appears only when that API's weather detail route responds; otherwise the map shows upstream risk assessments without claiming live weather. Settlement coordinates and shelter records may be sample metadata; points are not verified hazard-zone boundaries. Daily route simulations stop at a relay and do not send phone messages.",
+        "updated_at":updated_at,"next_refresh_seconds":HAZARD_REFRESH_SECONDS,"live_location_count":sum(1 for site in clean if site.get("api_assessment")),
         "simulated_alert_count":simulations_today,"last_success":hazard_sync_status.get("last_success"),"sync_error":hazard_sync_status.get("error")}
     with hierarchy_data_lock:
         hierarchy_data_cache["payload"] = payload
@@ -735,7 +739,7 @@ def public_demo_hazards():
     with app.test_request_context("/api/hierarchy/data"):
         data = hierarchy_data().get_json()
     assessments = [{key:site.get(key) for key in (
-        "id","name","lat","lon","state","district","risk","risk_score","hazard",
+        "id","name","lat","lon","state","district","risk","risk_score","hazard","api_assessment",
         "live_weather","weather_updated_at","weather_current","data_source_tag","simulation")}
         for site in data.get("locations", [])]
     return jsonify(

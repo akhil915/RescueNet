@@ -16,20 +16,20 @@
   </style>
 </head>
 <body>
-  <header><h1>RESCUENET · PUBLIC DEMO</h1><p>Live weather-based risk scoring and simulated disaster-message routes across India.</p></header>
+  <header><h1>RESCUENET · PUBLIC DEMO</h1><p>Connected hazard assessments and simulated disaster-message routes across India.</p></header>
   <main>
-    <div class="notice">Demonstration only: settlement coordinates and shelters are sample data; weather scores use Open-Meteo model data. Risk pins are points, not verified danger-zone boundaries. Simulated messages stop at a relay and are never sent to phones.</div>
+    <div class="notice">Demonstration only: risk assessments come from the connected project. Weather readings appear when its weather detail feed is available. Settlement coordinates and shelters may be sample data; pins are not verified danger-zone boundaries. Simulated messages stop at a relay and are never sent to phones.</div>
     <div class="status" id="status" role="status">Connecting to the Multi-Hazard feed…</div>
     <section class="cards" aria-label="Risk summary">
-      <div class="card"><strong id="total">—</strong><span>Assessed sample sites</span></div>
-      <div class="card"><strong id="live">—</strong><span>Live weather readings</span></div>
+      <div class="card"><strong id="total">—</strong><span>Assessed sites</span></div>
+      <div class="card"><strong id="live">—</strong><span>Connected assessments</span></div>
       <div class="card"><strong id="critical">—</strong><span>Critical</span></div>
       <div class="card"><strong id="high">—</strong><span>High</span></div>
       <div class="card"><strong id="routes">—</strong><span>Message routes simulated today</span></div>
     </section>
     <div class="layout">
       <section class="panel"><h2>India hazard assessment points and relay routes</h2><div class="map-wrap"><div id="map" aria-label="Map of sample assessment points and simulated message routes"></div></div><div class="legend"><span><i class="dot" style="background:var(--critical)"></i>Critical</span><span><i class="dot" style="background:var(--high)"></i>High</span><span><i class="dot" style="background:var(--moderate)"></i>Moderate</span><span><i class="dot" style="background:var(--low)"></i>Low</span><span><i class="dot" style="background:var(--blue)"></i>Simulated message path</span></div></section>
-      <section class="panel"><h2>Latest assessed sites</h2><div class="list" id="sites"><div class="empty">Loading…</div></div><h2 style="margin-top:16px">Automatic message simulations</h2><div class="simulations" id="simulation-list"><div class="empty">Waiting for live scores…</div></div></section>
+      <section class="panel"><h2>Latest assessed sites</h2><div class="list" id="sites"><div class="empty">Loading…</div></div><h2 style="margin-top:16px">Automatic message simulations</h2><div class="simulations" id="simulation-list"><div class="empty">Waiting for hazard assessments…</div></div></section>
     </div>
     <footer>Hazard scores refresh daily while the service runs. This public page is read-only. <a href="https://github.com/akhil915/RescueNet">View RescueNet source on GitHub</a>. Do not use this prototype for emergency decisions.</footer>
   </main>
@@ -58,7 +58,7 @@
         sites.forEach(site=>{
           const tier=String(site.risk||'unknown').toLowerCase(), color=colors[tier]||'#aab8c7';
           const marker=L.circleMarker([site.lat,site.lon],{radius:tier==='critical'?9:7,color:'#fff',weight:1,fillColor:color,fillOpacity:.92});
-          marker.bindPopup(`<strong>${safe(site.name)}</strong><br>${safe(site.state)} · ${safe(site.hazard)}<br>${safe(site.risk)}${site.risk_score==null?'':` · ${safe(site.risk_score)}/100`}<br>${site.live_weather?'Live model weather':'Sample assessment'}`);marker.addTo(pins);
+          marker.bindPopup(`<strong>${safe(site.name)}</strong><br>${safe(site.state)} · ${safe(site.hazard)}<br>${safe(site.risk)}${site.risk_score==null?'':` · ${safe(site.risk_score)}/100`}<br>${site.live_weather?'Live model weather':site.api_assessment?'Connected upstream assessment':'Sample assessment'}`);marker.addTo(pins);
         });
         simulations.forEach(site=>{
           const coords=site.simulation.route_coords;

@@ -158,13 +158,13 @@ The network simulation dashboard remains at `http://127.0.0.1:5000/simulator`.
 
 ### Public read-only demo
 
-The Render demo runs with `RESCUENET_PUBLIC_DEMO=1`. It serves a read-only map of sample settlement points, current Open-Meteo model weather/risk scores, and simulated routes to relay nodes. All operator, report-writing, participant-session, and phone APIs remain local-only. The hosted demo uses an ephemeral free-service filesystem and is not an operational dispatch system; do not enter incident or participant data.
+The Render demo runs with `RESCUENET_PUBLIC_DEMO=1`. It serves a read-only map of hazard assessments from the connected Multi-Hazard API and simulated routes to relay nodes. Current Open-Meteo weather appears only when the upstream location detail route responds; risk assessments remain available from the upstream locations endpoint. All operator, report-writing, participant-session, and phone APIs remain local-only. The hosted demo uses an ephemeral free-service filesystem and is not an operational dispatch system; do not enter incident or participant data.
 
 For a Render Web Service, build with `pip install -r requirements.txt` and start with `gunicorn --chdir rescuenet --bind 0.0.0.0:$PORT --workers 1 --threads 4 app:app`. Set `RESCUENET_PUBLIC_DEMO=1`, `MULTIHAZARD_API_URL=https://multi-hazard-api-akhil915.onrender.com`, and `RESCUENET_HAZARD_REFRESH_SECONDS=86400`.
 
 ### Scheduled live-weather refresh and route simulation
 
-The field board refreshes all location detail records from `MULTIHAZARD_API_URL` (default: `https://multi-hazard-api-akhil915.onrender.com`) once per day. The upstream list contains sample settlement coordinates; its per-location detail endpoint obtains current Open-Meteo model weather and recalculates the risk score. Shelter records are still sample data. Each live High or Critical point gets one daily simulated route through RescueNet to its nearest relay. These route traces never send a phone message. Use **Refresh hazard feed** for an immediate sync, or set `RESCUENET_HAZARD_REFRESH_SECONDS` to a value of at least 900 seconds to change the scheduled interval.
+The field board refreshes hazard assessments from `MULTIHAZARD_API_URL` (default: `https://multi-hazard-api-akhil915.onrender.com`) once per day. The upstream locations endpoint supplies risk scores and sample settlement coordinates; its per-location detail endpoint supplies current Open-Meteo model weather when available. Shelter records are still sample data. Each connected High or Critical assessment gets one daily simulated route through RescueNet to its nearest relay. These route traces never send a phone message. Use **Refresh hazard feed** for an immediate sync, or set `RESCUENET_HAZARD_REFRESH_SECONDS` to a value of at least 900 seconds to change the scheduled interval.
 
 ### Connected field-report to mesh simulation workflow
 1. Create a field report and select it from the incident queue.
