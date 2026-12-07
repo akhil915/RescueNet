@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
-from flask import Flask, Response, abort, jsonify, render_template, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request, send_from_directory
 
 from simulator import PRIORITY_BY_NAME, Network, PRIORITY_NAMES, SOS, MEDICAL, TRAPPED_PERSON
 import field_ops
@@ -114,6 +114,12 @@ def keep_field_board_local():
         if request.remote_addr not in {"127.0.0.1", "::1"} and not request.is_secure:
             abort(403)
         return
+    public_demo_paths = {"/", "/demo", "/api/public-demo/hazards"}
+    if (os.environ.get("RESCUENET_PUBLIC_DEMO") == "1" and request.method == "GET"
+            and (request.path in public_demo_paths or request.path.startswith("/static/"))):
+        if request.path == "/":
+            return redirect("/demo")
+        return
     if request.path in {"/", "/hierarchy"} or request.path.startswith(("/api/field/", "/api/hierarchy/")):
         local_hosts = {"127.0.0.1", "localhost", "::1"}
         if request.remote_addr not in {"127.0.0.1", "::1"} or urlsplit(request.host_url).hostname not in local_hosts:
@@ -169,7 +175,14 @@ def _configured_public_share_url():
 
 @app.route("/")
 def index():
+    if os.environ.get("RESCUENET_PUBLIC_DEMO") == "1":
+        return redirect("/demo")
     return render_template("field.html", share_public_url=_configured_public_share_url())
+
+
+@app.get("/demo")
+def public_demo():
+    return render_template("public_demo.html")
 
 
 @app.route("/simulator")
@@ -297,7 +310,7 @@ def hierarchy_data():
             except (urllib.error.URLError, TimeoutError, ValueError, OSError):
                 return str(location_id), None
         details = {}
-        with ThreadPoolExecutor(max_workers=5) as pool:
+        with ThreadPoolExecutor(max_workers=10) as pool:
             futures = [pool.submit(fetch_detail, item) for item in locations]
             for future in as_completed(futures):
                 key, detail = future.result()
@@ -388,8 +401,10 @@ def hierarchy_data():
                     existing = next((message for message in reversed(hierarchy_messages)
                                      if message.get("location_id") == site["id"] and message.get("created", "")[:10] == day), None)
                     if existing:
+                        route_coords = [[next(node["lat"] for node in nodes if node["id"]==node_id),
+                                         next(node["lon"] for node in nodes if node["id"]==node_id)] for node_id in existing["route"]]
                         site["simulation"] = {"id":existing["id"],"kind":existing["kind"],
-                                              "status":existing["status"],"route_names":existing["route_names"]}
+                                              "status":existing["status"],"route_names":existing["route_names"],"route_coords":route_coords}
                         simulations_today += 1
                     continue
                 target = min(relays,key=lambda node:(node["lat"]-site["lat"])**2+(node["lon"]-site["lon"])**2,default=None)
@@ -397,6 +412,8 @@ def hierarchy_data():
                 if not route:
                     continue
                 names = [next((node["name"] for node in nodes if node["id"]==node_id),node_id) for node_id in route]
+                route_coords = [[next(node["lat"] for node in nodes if node["id"]==node_id),
+                                 next(node["lon"] for node in nodes if node["id"]==node_id)] for node_id in route]
                 kind = "rescue" if site["risk"]=="Critical" else "relocation"
                 message = {"id":f"AUTO-{day.replace('-','')}-{len(hierarchy_messages)+1:04d}","kind":kind,
                     "text":f"SIMULATION ONLY: {site['risk']} risk notice for {site['name']} (score {site['risk_score']}/100).",
@@ -405,7 +422,7 @@ def hierarchy_data():
                 hierarchy_messages.append(message)
                 hierarchy_events.append({"text":f"Daily live-risk simulation: {kind} notice for {site['name']} routed via {' -> '.join(names)}; no phone message sent.","kind":"message","time":updated_at})
                 hazard_simulated_days.add(key)
-                site["simulation"]={"id":message["id"],"kind":kind,"status":message["status"],"route_names":names}
+                site["simulation"]={"id":message["id"],"kind":kind,"status":message["status"],"route_names":names,"route_coords":route_coords}
                 simulations_today += 1
             del hierarchy_messages[:-100]
             del hierarchy_events[:-200]
@@ -709,6 +726,26 @@ def field_hazards():
         sync_error=data.get("sync_error"),
         simulations=[{"location_id":site["id"],"location_name":site["name"],**site["simulation"]}
                      for site in data.get("locations", []) if site.get("simulation")],
+    )
+
+
+@app.get("/api/public-demo/hazards")
+def public_demo_hazards():
+    """Return only sample-site coordinates, live weather scores, and safe route traces."""
+    with app.test_request_context("/api/hierarchy/data"):
+        data = hierarchy_data().get_json()
+    assessments = [{key:site.get(key) for key in (
+        "id","name","lat","lon","state","district","risk","risk_score","hazard",
+        "live_weather","weather_updated_at","weather_current","data_source_tag","simulation")}
+        for site in data.get("locations", [])]
+    return jsonify(
+        assessments=assessments,
+        connection=data.get("connection","offline"),
+        source=data.get("source","Unavailable"),
+        note=data.get("note",""),
+        updated_at=data.get("updated_at"),
+        live_location_count=data.get("live_location_count",0),
+        simulated_alert_count=data.get("simulated_alert_count",0),
     )
 
 
@@ -1301,4 +1338,4 @@ threading.Thread(target=_hazard_refresh_worker, name="hazard-live-sync", daemon=
 
 
 if __name__ == "__main__":
-    app.run(debug=False)
+    app.run(host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "5000")), debug=False)

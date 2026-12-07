@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RescueNet | Public Network Demo</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <style>
+    :root{color-scheme:dark;--bg:#07111c;--panel:#0d1b29;--line:#263b50;--muted:#a3b5c7;--text:#edf5fc;--blue:#66b6ff;--critical:#ff5264;--high:#ff9b49;--moderate:#f4d451;--low:#50d69a}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+    header{padding:24px clamp(16px,4vw,48px);border-bottom:1px solid var(--line);background:#091522}header h1{margin:0;font-size:24px;letter-spacing:.05em}header p{margin:5px 0 0;color:var(--muted)}main{max-width:1280px;margin:auto;padding:18px clamp(12px,3vw,32px) 36px}
+    .notice{margin:0 0 14px;padding:10px 13px;border:1px solid #765e2d;border-radius:8px;background:#241d10;color:#f5dca7;font-size:13px}
+    .status{color:var(--blue);font-size:12px;margin:10px 0 14px;overflow-wrap:anywhere}.cards{display:grid;grid-template-columns:repeat(5,minmax(100px,1fr));gap:9px;margin-bottom:14px}.card,.panel{border:1px solid var(--line);border-radius:10px;background:var(--panel)}.card{padding:12px}.card strong{display:block;font-size:22px}.card span{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+    .layout{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:14px}.panel{padding:14px;min-width:0}.panel h2{font-size:15px;margin:0 0 10px}.map-wrap{height:min(66vh,650px);min-height:390px;border-radius:8px;overflow:hidden}#map{height:100%;background:#111}.legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:9px;color:var(--muted);font-size:12px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.list{display:grid;gap:7px;max-height:56vh;overflow:auto}.site{padding:9px;border:1px solid var(--line);border-radius:7px;background:#091522}.site strong{display:block}.meta{font-size:11px;color:var(--muted)}.badge{float:right;border-radius:12px;padding:2px 7px;font-size:11px;font-weight:800}.critical{background:#4c1d27;color:#ffbac1}.high{background:#4b2b17;color:#ffd1a5}.moderate{background:#4b4219;color:#ffef9a}.low{background:#153a2b;color:#a7f1c7}.simulations{display:grid;gap:7px;margin-top:14px}.route{font-size:11px;padding:8px;border-left:3px solid var(--blue);background:#091522;overflow-wrap:anywhere}.empty{color:var(--muted);font-size:13px;padding:12px}footer{padding-top:18px;color:var(--muted);font-size:12px}a{color:var(--blue)}
+    @media(max-width:820px){.layout{grid-template-columns:1fr}.cards{grid-template-columns:repeat(2,1fr)}.map-wrap{height:52vh;min-height:330px}.list{max-height:none}}
+  </style>
+</head>
+<body>
+  <header><h1>RESCUENET · PUBLIC DEMO</h1><p>Live weather-based risk scoring and simulated disaster-message routes across India.</p></header>
+  <main>
+    <div class="notice">Demonstration only: settlement coordinates and shelters are sample data; weather scores use Open-Meteo model data. Risk pins are points, not verified danger-zone boundaries. Simulated messages stop at a relay and are never sent to phones.</div>
+    <div class="status" id="status" role="status">Connecting to the Multi-Hazard feed…</div>
+    <section class="cards" aria-label="Risk summary">
+      <div class="card"><strong id="total">—</strong><span>Assessed sample sites</span></div>
+      <div class="card"><strong id="live">—</strong><span>Live weather readings</span></div>
+      <div class="card"><strong id="critical">—</strong><span>Critical</span></div>
+      <div class="card"><strong id="high">—</strong><span>High</span></div>
+      <div class="card"><strong id="routes">—</strong><span>Message routes simulated today</span></div>
+    </section>
+    <div class="layout">
+      <section class="panel"><h2>India hazard assessment points and relay routes</h2><div class="map-wrap"><div id="map" aria-label="Map of sample assessment points and simulated message routes"></div></div><div class="legend"><span><i class="dot" style="background:var(--critical)"></i>Critical</span><span><i class="dot" style="background:var(--high)"></i>High</span><span><i class="dot" style="background:var(--moderate)"></i>Moderate</span><span><i class="dot" style="background:var(--low)"></i>Low</span><span><i class="dot" style="background:var(--blue)"></i>Simulated message path</span></div></section>
+      <section class="panel"><h2>Latest assessed sites</h2><div class="list" id="sites"><div class="empty">Loading…</div></div><h2 style="margin-top:16px">Automatic message simulations</h2><div class="simulations" id="simulation-list"><div class="empty">Waiting for live scores…</div></div></section>
+    </div>
+    <footer>Hazard scores refresh daily while the service runs. This public page is read-only. <a href="https://github.com/akhil915/RescueNet">View RescueNet source on GitHub</a>. Do not use this prototype for emergency decisions.</footer>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script>
+    const map=L.map('map',{scrollWheelZoom:true}).setView([22.8,79],4.4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap contributors'}).addTo(map);
+    const pins=L.layerGroup().addTo(map),traces=L.layerGroup().addTo(map);
+    const colors={critical:'#ff5264',high:'#ff9b49',moderate:'#f4d451',low:'#50d69a'};
+    function safe(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+    async function refresh(){
+      try{
+        const response=await fetch('/api/public-demo/hazards',{cache:'no-store'});
+        if(!response.ok) throw new Error(`Feed request failed (${response.status})`);
+        const data=await response.json(),sites=data.assessments||[];
+        const counts={critical:0,high:0,moderate:0,low:0};
+        sites.forEach(s=>{const tier=String(s.risk||'').toLowerCase();if(tier in counts)counts[tier]++});
+        document.getElementById('total').textContent=sites.length;
+        document.getElementById('live').textContent=data.live_location_count||0;
+        document.getElementById('critical').textContent=counts.critical;
+        document.getElementById('high').textContent=counts.high;
+        const simulations=sites.filter(s=>s.simulation?.route_coords?.length);
+        document.getElementById('routes').textContent=simulations.length;
+        document.getElementById('status').textContent=`${data.connection} · ${data.source} · Last sync ${data.updated_at?new Date(data.updated_at).toLocaleString():'unavailable'}`;
+        pins.clearLayers();traces.clearLayers();
+        sites.forEach(site=>{
+          const tier=String(site.risk||'unknown').toLowerCase(), color=colors[tier]||'#aab8c7';
+          const marker=L.circleMarker([site.lat,site.lon],{radius:tier==='critical'?9:7,color:'#fff',weight:1,fillColor:color,fillOpacity:.92});
+          marker.bindPopup(`<strong>${safe(site.name)}</strong><br>${safe(site.state)} · ${safe(site.hazard)}<br>${safe(site.risk)}${site.risk_score==null?'':` · ${safe(site.risk_score)}/100`}<br>${site.live_weather?'Live model weather':'Sample assessment'}`);marker.addTo(pins);
+        });
+        simulations.forEach(site=>{
+          const coords=site.simulation.route_coords;
+          L.polyline(coords,{color:'#55b9ff',weight:2.5,opacity:.62,dashArray:'5 7'}).bindTooltip(`${site.risk} ${site.simulation.kind} route · ${safe(site.name)} · simulated only`).addTo(traces);
+        });
+        const sorted=[...sites].sort((a,b)=>(Number(b.risk_score)||0)-(Number(a.risk_score)||0));
+        document.getElementById('sites').innerHTML=sorted.slice(0,20).map(site=>{
+          const tier=String(site.risk||'unknown').toLowerCase();
+          const weather=site.weather_current?.time?` · Weather ${safe(site.weather_current.time)}`:'';
+          return `<article class="site"><span class="badge ${safe(tier)}">${safe(site.risk)}${site.risk_score==null?'':` · ${safe(site.risk_score)}`}</span><strong>${safe(site.name)}</strong><div class="meta">${safe(site.state)} · ${safe(site.hazard)}${weather}</div></article>`
+        }).join('')||'<div class="empty">No assessed sites returned.</div>';
+        document.getElementById('simulation-list').innerHTML=simulations.map(site=>`<article class="route"><strong>${safe(site.name)} · ${safe(site.simulation.kind)} notice</strong><br>${safe((site.simulation.route_names||[]).join(' → '))}<br>Simulated to relay only; no phone message sent.</article>`).join('')||'<div class="empty">No High/Critical routes were needed for this snapshot.</div>';
+        const points=sites.map(s=>[Number(s.lat),Number(s.lon)]).filter(p=>p.every(Number.isFinite));if(points.length)map.fitBounds(points,{padding:[20,20],maxZoom:5});
+      }catch(error){document.getElementById('status').textContent=`Hazard feed unavailable: ${error.message}`}
+    }
+    refresh();setInterval(refresh,60000);
+  </script>
+</body>
+</html>
