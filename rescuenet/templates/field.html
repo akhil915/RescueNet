@@ -48,13 +48,14 @@
     @media(max-width:1000px){.workspace{grid-template-columns:minmax(0,1fr)}#field-map{height:420px}.board{grid-template-columns:minmax(0,1fr)}}
     @media(max-width:760px){.hazard-list{grid-template-columns:1fr}.hazard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     @media(max-width:620px){.network-grid,.network-admin-form{grid-template-columns:1fr}.network-admin-form button{width:100%}}
+    body.public-read-only #report-form,body.public-read-only #unit-form,body.public-read-only #share-form,body.public-read-only #update-form,body.public-read-only #mesh-form{display:none!important}
     @media(max-width:620px){.shell{padding:12px 10px 30px}.topbar{padding:11px 12px}.top-actions{margin-left:0}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:10px}.stat-value{font-size:20px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.panel{padding:12px}.filterbar .field,.filterbar .field.search{min-width:calc(50% - 8px)}#field-map{min-height:340px;height:48vh}.incident-head{align-items:flex-start}.detail-fields{grid-template-columns:1fr}}
   </style>
 </head>
-<body>
+<body class="{{ 'public-read-only' if public_read_only else '' }}">
   <header class="topbar">
     <div class="brand">RescueNet <small>Field operations board</small></div>
-    <span class="local-tag">LOCAL COORDINATION TOOL</span>
+    <span class="local-tag">{{ 'PUBLIC READ-ONLY PREVIEW' if public_read_only else 'LOCAL COORDINATION TOOL' }}</span>
     <div class="top-actions">
       <a class="btn small" href="/api/field/export.csv">Export incidents CSV</a>
       <a class="btn small" href="/api/field/activity.csv">Export activity log</a>
@@ -63,6 +64,7 @@
     </div>
   </header>
   <main class="shell">
+    {% if public_read_only %}<section class="notice" role="note"><strong>Public preview of the RescueNet project.</strong><p>Incident, responder, and phone-sharing records are disabled here. Node links and message paths run in the simulator only. Nothing contacts emergency services or sends SMS.</p></section>{% endif %}
     <section class="notice" role="note">
       <strong>This board does not contact emergency services and does not verify reports.</strong>
       <p>For immediate danger, contact your local emergency service first and follow your organization’s incident plan. This is a local, single-operator coordination aid. Do not enter names, phone numbers, or sensitive medical details.</p>

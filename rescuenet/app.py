@@ -114,12 +114,32 @@ def keep_field_board_local():
         if request.remote_addr not in {"127.0.0.1", "::1"} and not request.is_secure:
             abort(403)
         return
-    public_demo_paths = {"/", "/demo", "/api/public-demo/hazards"}
-    if (os.environ.get("RESCUENET_PUBLIC_DEMO") == "1" and request.method == "GET"
-            and (request.path in public_demo_paths or request.path.startswith("/static/"))):
-        if request.path == "/":
-            return redirect("/demo")
-        return
+    if os.environ.get("RESCUENET_PUBLIC_DEMO") == "1":
+        public_pages = {"/", "/demo", "/simulator", "/hierarchy"}
+        public_read_apis = {
+            "/api/public-demo/hazards", "/api/field/summary", "/api/field/hazards",
+            "/api/field/network", "/api/field/incidents", "/api/field/responders",
+            "/api/field/share-sessions", "/api/hierarchy/graph", "/api/state",
+            "/api/messages", "/api/alerts", "/api/vault", "/api/benchmarks",
+            "/api/field/export.csv", "/api/field/activity.csv",
+        }
+        public_simulation_apis = {
+            "/api/hierarchy/drill", "/api/hierarchy/step", "/api/hierarchy/node",
+            "/api/step", "/api/node", "/api/send", "/api/partition",
+            "/api/recharge", "/api/protocol", "/api/node/move", "/api/drone",
+            "/api/preset", "/api/reset", "/api/field/network/links",
+            "/api/field/hazards/refresh",
+        }
+        is_read_request = request.method == "GET" and (
+            request.path in public_pages or request.path in public_read_apis
+            or request.path.startswith(("/static/", "/api/field/incidents/", "/api/node/", "/results/"))
+        )
+        is_simulation_request = (
+            request.path in public_simulation_apis and request.method in {"POST", "GET"}
+            or request.method == "POST" and request.path.startswith("/api/field/network/nodes/")
+        )
+        if is_read_request or is_simulation_request:
+            return
     if request.path in {"/", "/hierarchy"} or request.path.startswith(("/api/field/", "/api/hierarchy/")):
         local_hosts = {"127.0.0.1", "localhost", "::1"}
         if request.remote_addr not in {"127.0.0.1", "::1"} or urlsplit(request.host_url).hostname not in local_hosts:
@@ -175,9 +195,11 @@ def _configured_public_share_url():
 
 @app.route("/")
 def index():
-    if os.environ.get("RESCUENET_PUBLIC_DEMO") == "1":
-        return redirect("/demo")
-    return render_template("field.html", share_public_url=_configured_public_share_url())
+    return render_template(
+        "field.html",
+        share_public_url=_configured_public_share_url(),
+        public_read_only=os.environ.get("RESCUENET_PUBLIC_DEMO") == "1",
+    )
 
 
 @app.get("/demo")
@@ -310,12 +332,13 @@ def hierarchy_data():
             except (urllib.error.URLError, TimeoutError, ValueError, OSError):
                 return str(location_id), None
         details = {}
-        with ThreadPoolExecutor(max_workers=10) as pool:
-            futures = [pool.submit(fetch_detail, item) for item in locations]
-            for future in as_completed(futures):
-                key, detail = future.result()
-                if key and detail:
-                    details[key] = detail
+        if os.environ.get("RESCUENET_PUBLIC_DEMO") != "1":
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                futures = [pool.submit(fetch_detail, item) for item in locations]
+                for future in as_completed(futures):
+                    key, detail = future.result()
+                    if key and detail:
+                        details[key] = detail
         merged = []
         for item in locations:
             key = str(item.get("location_id") or item.get("id") or "")
