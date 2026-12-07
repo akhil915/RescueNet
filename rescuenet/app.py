@@ -115,7 +115,7 @@ def keep_field_board_local():
             abort(403)
         return
     if os.environ.get("RESCUENET_PUBLIC_DEMO") == "1":
-        public_pages = {"/", "/demo", "/simulator", "/hierarchy"}
+        public_pages = {"/", "/demo", "/field", "/simulator", "/hierarchy"}
         public_read_apis = {
             "/api/public-demo/hazards", "/api/field/summary", "/api/field/hazards",
             "/api/field/network", "/api/field/incidents", "/api/field/responders",
@@ -125,6 +125,7 @@ def keep_field_board_local():
         }
         public_simulation_apis = {
             "/api/hierarchy/drill", "/api/hierarchy/step", "/api/hierarchy/node",
+            "/api/hierarchy/refresh",
             "/api/step", "/api/node", "/api/send", "/api/partition",
             "/api/recharge", "/api/protocol", "/api/node/move", "/api/drone",
             "/api/preset", "/api/reset", "/api/field/network/links",
@@ -195,6 +196,13 @@ def _configured_public_share_url():
 
 @app.route("/")
 def index():
+    if os.environ.get("RESCUENET_PUBLIC_DEMO") == "1":
+        return render_template("hierarchy.html")
+    return render_template("field.html", share_public_url=_configured_public_share_url())
+
+
+@app.get("/field")
+def field_dashboard():
     return render_template(
         "field.html",
         share_public_url=_configured_public_share_url(),
