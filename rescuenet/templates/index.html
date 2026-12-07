@@ -1,0 +1,1536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RescueNet 3.0 – Autonomous MANET / DTN Command Center</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+<style>
+  :root {
+    --bg:#090e14; --panel:#111a24; --panel-alt:#162230; --line:#233447; --text:#e6edf3;
+    --mute:#8fa3b8; --primary:#388bfd; --ok:#2ecc71; --dead:#637282; --warn:#f39c12;
+    --sos:#ff4d4f; --med:#ffa940; --trapped:#b37feb; --rescue:#13c2c2; --food:#52c41a; --info:#40a9ff; --dtn:#e056fd;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; max-width:100%; overflow-x:hidden; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  header {
+    background:linear-gradient(180deg, #131e2b 0%, #0f1822 100%);
+    padding:10px 20px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  }
+  header h1 { margin:0; font-size:17px; font-weight:700; letter-spacing:-.01em; display:flex; align-items:center; gap:8px; }
+  header h1 span.badge { font-size:10.5px; background:linear-gradient(135deg,#1f6feb,#238636); color:#fff; padding:2px 8px; border-radius:12px; font-weight:700; }
+  header h1 span.sim-badge { background:#57390f; border:1px solid #a66a16; color:#ffd085; }
+  .header-sub { color:var(--mute); font-size:11.5px; }
+  .header-right { margin-left:auto; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .status-pill {
+    padding:3px 10px; border-radius:12px; font-size:11px; font-weight:600; text-transform:uppercase;
+    background:#1c2938; border:1px solid var(--line);
+  }
+  .status-pill.congested { background:#782424; color:#ff9494; border-color:#e74c3c; }
+  .status-pill.elevated { background:#694b1a; color:#ffd085; border-color:#f39c12; }
+  .status-pill.normal { background:#164525; color:#85e89d; border-color:#2ecc71; }
+  .status-pill.partitioned { background:#592b71; color:#deb7ff; border-color:#9b59b6; }
+  .status-pill.drone { background:#10434e; color:#69f0ff; border-color:#13c2c2; }
+
+  /* Preset Strip */
+  .preset-bar {
+    background:#0d151e; border-bottom:1px solid var(--line); padding:7px 20px;
+    display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:11.5px;
+  }
+  .preset-bar .lbl { color:var(--mute); font-weight:700; text-transform:uppercase; font-size:10.5px; letter-spacing:.05em; margin-right:4px; }
+  .preset-btn {
+    background:#172331; border:1px solid #293d54; color:#c9d7e6; padding:4px 10px; border-radius:14px;
+    font-size:11px; font-weight:600; cursor:pointer; transition:all .15s ease;
+  }
+  .preset-btn:hover { background:#23354b; border-color:var(--primary); color:#fff; }
+  .preset-btn.active { background:#1f6feb; border-color:#58a6ff; color:#fff; }
+
+  /* SOS Alert Banner */
+  #sos-banner {
+    display:none; background:#821818; border-bottom:1px solid #ff4d4f; padding:7px 20px;
+    font-weight:600; color:#fff; align-items:center; justify-content:space-between; animation:pulse 2s infinite;
+  }
+  @keyframes pulse { 0% { background:#821818; } 50% { background:#b31e1e; } 100% { background:#821818; } }
+
+  /* Layout */
+  .container { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(0,1fr); gap:14px; padding:14px 20px; width:100%; min-width:0; }
+  @media (max-width:1180px) { .container { grid-template-columns:minmax(0,1fr); } }
+  .col { display:flex; flex-direction:column; gap:14px; min-width:0; }
+
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 14px; min-width:0; }
+  .panel-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap; }
+  .panel-header h2 { margin:0; font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--mute); font-weight:700; }
+
+  /* Cards Grid */
+  .overview-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(100px, 1fr)); gap:8px; }
+  .stat-card { background:var(--panel-alt); border:1px solid var(--line); border-radius:6px; padding:8px 10px; }
+  .stat-card .label { font-size:10.5px; color:var(--mute); margin-bottom:2px; }
+  .stat-card .val { font-size:17px; font-weight:700; font-variant-numeric:tabular-nums; }
+
+  /* Connection Inspector & Traversal Bar */
+  #path-status-bar {
+    background:#0e1722; border:1px solid var(--line); border-radius:6px; padding:7px 12px;
+    margin-bottom:8px; font-size:11px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px;
+  }
+  .path-badge { padding:2px 8px; border-radius:10px; font-weight:600; font-size:10px; }
+  .path-ok { background:#164525; color:#85e89d; border:1px solid #2ecc71; }
+  .path-none { background:#5c1d1d; color:#ffa39e; border:1px solid #e74c3c; }
+
+  #traversal-stream {
+    background:#091019; border:1px solid var(--line); border-radius:6px; padding:6px 12px;
+    margin-bottom:10px; font-size:11px; min-height:32px; display:flex; align-items:center; gap:8px; overflow-x:auto; white-space:nowrap;
+  }
+
+  /* Map View & Canvas */
+  .view-toggle { display:inline-flex; background:#090e14; border:1px solid var(--line); border-radius:6px; padding:2px; gap:2px; }
+  .view-toggle button {
+    background:transparent; border:none; color:var(--mute); padding:4px 10px; font-size:11px;
+    border-radius:4px; cursor:pointer; font-weight:600;
+  }
+  .view-toggle button.active { background:#25374b; color:#fff; }
+  .map-tools { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 8px; }
+  .map-tools label { flex:0 0 auto; }
+  #map-container { position:relative; min-height:360px; width:100%; min-width:0; border-radius:6px; overflow:hidden; border:1px solid var(--line); background:#070d13; }
+  canvas#canvas-map { width:100%; max-width:100%; height:clamp(360px, 56vh, 620px); display:block; cursor:grab; touch-action:none; }
+  canvas#canvas-map.dragging { cursor:grabbing; }
+  #leaflet-map { width:100%; height:clamp(360px, 56vh, 620px); display:none; }
+  #leaflet-note { display:none; position:absolute; z-index:700; top:10px; left:50%; transform:translateX(-50%); width:min(440px,calc(100% - 24px)); padding:8px 12px; border:1px solid #45617d; border-radius:7px; background:#101e2beF; color:#dce9f6; text-align:center; pointer-events:none; }
+  #map-container:fullscreen { width:100vw; height:100vh; min-height:100vh; border:0; border-radius:0; }
+  #map-container:fullscreen canvas#canvas-map, #map-container:fullscreen #leaflet-map { height:100vh; }
+  #canvas-tooltip {
+    display:none; position:absolute; pointer-events:none; background:rgba(13,21,30,.94);
+    border:1px solid #388bfd; border-radius:6px; padding:6px 9px; font-size:11px; color:#fff;
+    box-shadow:0 4px 14px rgba(0,0,0,.6); z-index:20; white-space:nowrap;
+  }
+
+  /* Controls & Forms */
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  button, select, input, textarea {
+    background:#1b2836; color:var(--text); border:1px solid var(--line); border-radius:6px;
+    padding:6px 10px; font:inherit; font-size:12px;
+  }
+  button { cursor:pointer; font-weight:600; transition:background .15s ease, border-color .15s ease; }
+  button:disabled { cursor:not-allowed; opacity:.55; }
+  .action-message { display:none; position:fixed; right:16px; bottom:16px; z-index:11000; max-width:min(440px, calc(100vw - 32px)); padding:10px 14px; border:1px solid #45617d; border-radius:8px; background:#142333; color:#e6edf3; box-shadow:0 8px 26px #0009; }
+  .action-message.error { border-color:#a5484e; background:#321c22; color:#ffd9dc; }
+  button:hover { background:#273a4e; }
+  button.btn-primary { background:#1f6feb; border-color:#388bfd; color:#fff; }
+  button.btn-primary:hover { background:#388bfd; }
+  button.btn-danger { background:#a42525; border-color:#e74c3c; color:#fff; }
+  button.btn-danger:hover { background:#c0392b; }
+  button.btn-warn { background:#8a560c; border-color:#f39c12; color:#fff; }
+  button.btn-warn:hover { background:#af7014; }
+  button.btn-cyan { background:#0e5a64; border-color:#13c2c2; color:#fff; }
+  button.btn-cyan:hover { background:#137885; }
+  button.btn-sm { padding:3px 8px; font-size:11px; }
+
+  input[type=number]{ width:64px; }
+  label { color:var(--mute); font-size:11px; display:flex; gap:4px; align-items:center; font-weight:500; }
+  .grid-2col { display:grid; grid-template-columns:1fr 1fr; gap:5px 14px; }
+  .k { color:var(--mute); font-size:11.5px; } .v { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; font-size:11.5px; }
+
+  /* Legends and Badges */
+  .legend { display:flex; gap:11px; flex-wrap:wrap; margin-top:8px; font-size:11px; color:var(--mute); }
+  .legend span { display:inline-flex; align-items:center; gap:5px; }
+  .dot { width:9px; height:9px; border-radius:50%; display:inline-block; }
+
+  .badge-cat {
+    padding:2px 7px; border-radius:4px; font-size:10px; font-weight:700; text-transform:uppercase; display:inline-flex; align-items:center; gap:4px;
+  }
+  .badge-SOS { background:#e74c3c; color:#fff; }
+  .badge-MEDICAL { background:#e67e22; color:#fff; }
+  .badge-TRAPPEDPERSON, .badge-TRAPPED { background:#9b59b6; color:#fff; }
+  .badge-RESCUEREQUEST, .badge-RESCUE { background:#2980b9; color:#fff; }
+  .badge-FOODANDWATER, .badge-FOOD { background:#16a085; color:#fff; }
+  .badge-GENERALINFORMATION, .badge-INFO { background:#34495e; color:#d2dae2; }
+  .badge-CTRL { background:#d4ac0d; color:#1a1a1a; font-weight:bold; }
+  .badge-DTN { background:#a832c9; color:#fff; }
+
+  .badge-status { padding:2px 6px; border-radius:4px; font-size:10px; font-weight:600; }
+  .status-Delivered { background:#1b4728; color:#85e89d; }
+  .status-In-Transit { background:#5a4114; color:#ffd085; }
+  .status-Pending { background:#243342; color:#a5b4fc; }
+  .status-Failed { background:#5c1d1d; color:#ffa39e; }
+  .status-Expired { background:#3c2222; color:#d18787; }
+  .hmac-ok { color:#2ecc71; font-size:10px; font-weight:700; }
+
+  /* Battery Bar */
+  .battery-bar { width:100%; height:6px; background:#090e14; border-radius:3px; overflow:hidden; margin-top:4px; }
+  .battery-fill { height:100%; background:var(--ok); transition:width .2s ease; }
+  .battery-fill.low { background:var(--warn); }
+  .battery-fill.crit { background:var(--sos); }
+
+  /* Tables & Lists */
+  .scroll-box { max-height:220px; overflow-y:auto; border:1px solid var(--line); border-radius:6px; background:#0c131c; }
+  table.data-table { width:100%; border-collapse:collapse; font-size:11px; }
+  table.data-table th, table.data-table td { padding:5px 8px; text-align:left; border-bottom:1px solid #182433; }
+  table.data-table th { background:#14202d; color:var(--mute); font-weight:600; position:sticky; top:0; z-index:1; }
+  table.data-table tr { cursor:pointer; }
+  table.data-table tr:hover { background:#1c2e41; }
+
+  #event-log { font:11px ui-monospace,Consolas,monospace; color:var(--mute); padding:6px; max-height:175px; }
+  #event-log div { padding:2px 0; border-bottom:1px dotted #1b2836; }
+
+  /* Rationale Card */
+  .rationale-card {
+    background:#0f1822; border-left:3px solid var(--primary); padding:8px 10px; border-radius:0 6px 6px 0;
+    margin-top:8px; font-size:11px;
+  }
+  .rationale-title { font-weight:700; color:#58a6ff; margin-bottom:2px; }
+
+  /* Node Detail Inspector Modal */
+  #node-modal {
+    display:none; position:fixed; bottom:18px; left:18px; width:360px; max-height:82vh; overflow-y:auto;
+    background:var(--panel-alt); border:1px solid var(--primary); border-radius:10px; padding:14px;
+    box-shadow:0 10px 30px rgba(0,0,0,.75); z-index:9999;
+  }
+  #node-modal h3 { margin:0 0 8px; font-size:13.5px; color:#fff; display:flex; justify-content:space-between; align-items:center; }
+  #node-modal .close { cursor:pointer; color:var(--mute); font-size:18px; line-height:1; }
+  .sub-section { margin-top:10px; padding-top:8px; border-top:1px solid var(--line); }
+  .sub-section h4 { margin:0 0 5px; font-size:10.5px; text-transform:uppercase; color:var(--mute); letter-spacing:.05em; }
+
+  /* Benchmark Overlay Modal */
+  #bench-modal {
+    display:none; position:fixed; inset:0; background:rgba(5,9,14,.82); z-index:10000;
+    align-items:center; justify-content:center; padding:20px;
+  }
+  #bench-card {
+    background:var(--panel); border:1px solid var(--line); border-radius:10px; width:min(1080px, 96vw);
+    max-height:90vh; overflow-y:auto; padding:16px 20px; box-shadow:0 16px 48px rgba(0,0,0,.8);
+  }
+  .chart-gallery { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 1fr)); gap:12px; margin-top:14px; }
+  .chart-gallery img { width:100%; border-radius:6px; border:1px solid var(--line); background:#fff; }
+  @media (max-width:700px) {
+    header { padding:10px 12px; }
+    .header-right { margin-left:0; }
+    .preset-bar { padding:8px 12px; }
+    .container { padding:10px; gap:10px; }
+    .panel { padding:10px; }
+    .overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .panel-header > * { min-width:0; }
+    .map-tools select { max-width:100%; }
+    #node-modal { left:8px; right:8px; bottom:8px; width:auto; max-height:75vh; }
+    .chart-gallery { grid-template-columns:minmax(0,1fr); }
+    .scroll-box { overflow-x:auto; }
+    table.data-table { min-width:650px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="sos-banner">
+  <span>&#x26A0; SIMULATED SOS ALERT: Emergency response scenario in progress</span>
+  <span id="sos-banner-count">1 alert</span>
+</div>
+
+<header>
+  <h1>RescueNet 3.0 <span class="badge">Autonomous Mesh &amp; DTN</span> <span class="badge sim-badge" title="This project simulates a network and does not contact emergency services">SIMULATION</span></h1>
+  <span class="header-sub">Post-Disaster MANET &middot; Energy-Aware Routing &middot; Drone Data Mule &middot; HMAC SOS Integrity</span>
+  <div class="header-right">
+    <a href="/" style="color:#c6d6e5;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:11px">Field Operations</a>
+    <a href="/hierarchy" style="color:#c6d6e5;text-decoration:none;border:1px solid var(--line);border-radius:6px;padding:4px 9px;font-size:11px">National Response Map</a>
+    <span id="clock" style="font-weight:700">tick 0</span>
+    <span id="pill-proto" class="status-pill">AUTO &rarr; AODV</span>
+    <span id="pill-congestion" class="status-pill normal">NORMAL</span>
+    <span id="pill-clusters" class="status-pill">1 CLUSTER</span>
+    <span id="pill-drone" class="status-pill drone" style="display:none">DRONE ACTIVE</span>
+    <span id="pill-partition" class="status-pill partitioned" style="display:none">PARTITIONED</span>
+    <button id="btn-benchmarks" class="btn-sm">&#x1F4CA; S1-S8 Benchmarks</button>
+    <button id="btn-export" class="btn-sm">&#x2B07; Export JSON</button>
+  </div>
+</header>
+
+<div class="preset-bar">
+  <span class="lbl">Disaster Scenarios:</span>
+  <button class="preset-btn active" data-preset="connected">Connected Mesh</button>
+  <button class="preset-btn" data-preset="earthquake_drone">Earthquake Partition + Rescue Drone</button>
+  <button class="preset-btn" data-preset="congestion_storm">Mass Casualty Congestion Storm</button>
+  <button class="preset-btn" data-preset="battery_crisis">Battery Crisis (Critical Relays)</button>
+  <button class="preset-btn" data-preset="mobile_churn">High-Mobility + Channel Noise</button>
+</div>
+
+<main class="container">
+  <!-- LEFT COLUMN -->
+  <div class="col">
+    <div class="overview-grid">
+      <div class="stat-card"><div class="label">Total Nodes</div><div class="val" id="st-nodes">0</div></div>
+      <div class="stat-card"><div class="label">Active / Failed</div><div class="val"><span id="st-active" style="color:var(--ok)">0</span> / <span id="st-failed" style="color:var(--sos)">0</span></div></div>
+      <div class="stat-card"><div class="label">Delivery Ratio</div><div class="val" id="st-pdr" style="color:var(--primary)">0.0%</div></div>
+      <div class="stat-card"><div class="label">SOS PDR</div><div class="val" id="st-sospdr" style="color:var(--sos)">0.0%</div></div>
+      <div class="stat-card"><div class="label">Avg Battery</div><div class="val" id="st-battery" style="color:var(--ok)">100%</div></div>
+      <div class="stat-card"><div class="label">DTN Buffered</div><div class="val" id="st-dtn" style="color:var(--warn)">0</div></div>
+      <div class="stat-card"><div class="label">ACKs Confirmed</div><div class="val" id="st-acks" style="color:var(--ok)">0</div></div>
+      <div class="stat-card"><div class="label">Bridge Nodes</div><div class="val" id="st-aps" style="color:var(--med)">0</div></div>
+    </div>
+
+    <!-- Topology & Map -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Interactive Mesh Topology &amp; Live Traversal <span style="font-size:10px;color:var(--mute);text-transform:none;font-weight:normal">(Drag nodes to move &middot; Click to inspect)</span></h2>
+        <div class="row">
+          <div class="view-toggle">
+            <button id="btn-view-canvas" class="active">Topology Canvas</button>
+            <button id="btn-view-leaflet">Geographical Map</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="path-status-bar">
+        <div>
+          <span style="color:var(--mute)">Selected Pair:</span>
+          <strong id="inspect-pair" style="color:#58a6ff">Node 0 &rarr; Node 1</strong>
+          <span id="inspect-path-badge" class="path-badge path-ok">Direct Link</span>
+        </div>
+        <div id="inspect-route-desc" style="color:#8fa3b8;font-size:11px">Route: 0 &rarr; 1 (1 hop)</div>
+      </div>
+
+      <div id="traversal-stream">
+        <span style="color:#58a6ff;font-weight:700">&#x26A1; Live Hops:</span>
+        <div id="traversal-items" style="display:inline-flex;gap:8px">
+          <span style="color:var(--mute)">Waiting for packets to traverse...</span>
+        </div>
+      </div>
+
+      <div class="map-tools" aria-label="Topology display options">
+        <label for="topology-mode">Graph view:
+          <select id="topology-mode" aria-label="Graph view">
+            <option value="mesh">Clean mesh</option>
+            <option value="traffic">Traffic paths</option>
+            <option value="health">Node health</option>
+          </select>
+        </label>
+        <label title="Dim healthy nodes to make failed, low-battery and congested relays stand out">
+          <input type="checkbox" id="focus-problems"> Focus problem nodes
+        </label>
+        <button id="btn-fullscreen-map" class="btn-sm" type="button">&#x26F6; Expand map</button>
+      </div>
+
+      <div id="map-container">
+        <canvas id="canvas-map" width="800" height="480"></canvas>
+        <div id="leaflet-map"></div>
+        <div id="leaflet-note">This view places virtual simulator nodes on a synthetic map. It does not show real phone or incident locations.</div>
+        <div id="canvas-tooltip"></div>
+      </div>
+
+      <div class="legend">
+        <span><i class="dot" style="background:#ff4d4f"></i> SOS</span>
+        <span><i class="dot" style="background:#ffa940"></i> Medical</span>
+        <span><i class="dot" style="background:#b37feb"></i> Trapped</span>
+        <span><i class="dot" style="background:#13c2c2"></i> Rescue</span>
+        <span><i class="dot" style="background:#e056fd"></i> DTN Ferry</span>
+        <span><i class="dot" style="background:#fadb14"></i> Control/ACK</span>
+        <span><i class="dot" style="background:#f1c40f"></i> &#x2605; HQ (0,1)</span>
+        <span><i class="dot" style="background:#00e5ff"></i> &#x25C6; Rescue Drone</span>
+        <span><i class="dot" style="border:1.5px dashed #f39c12;background:transparent"></i> Critical Bridge</span>
+        <span><i class="dot" style="background:#2ecc71"></i> Healthy</span>
+        <span><i class="dot" style="background:#ffa940"></i> Low battery</span>
+        <span><i class="dot" style="background:#637282"></i> Failed</span>
+      </div>
+
+      <div class="row" style="margin-top:10px">
+        <button id="play" class="btn-primary">&#x25B6; Play</button>
+        <button id="step">Step (+1)</button>
+        <button id="step10">+10 Ticks</button>
+        <label>Speed: <select id="speed"><option value="400">Slow</option><option value="140" selected>Normal</option><option value="40">Fast</option></select></label>
+        <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+          <button id="btn-quick-sos" class="btn-danger">&#x26A0; Send SOS</button>
+          <button id="btn-toggle-drone" class="btn-cyan">&#x1F6F8; Deploy Drone</button>
+          <button id="btn-toggle-partition" class="btn-warn">Partition Network</button>
+          <button id="btn-recharge-all">&#x26A1; Recharge All</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multi-Series Health Chart -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Network Health &amp; Telemetry Trends</h2>
+        <span style="font-size:11px;color:var(--mute)">Overall PDR (Green) &middot; SOS PDR (Coral) &middot; Avg Battery (Blue)</span>
+      </div>
+      <canvas id="chart" width="800" height="155" style="background:#0a1119;border-radius:6px;width:100%;display:block;"></canvas>
+    </div>
+
+    <!-- Message History Table -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Message Delivery &amp; Authenticated Emergency Feed <span style="font-size:10px;color:var(--mute);text-transform:none;font-weight:normal">(click row to inspect route)</span></h2>
+        <div class="row">
+          <label>Category:
+            <select id="flt-cat">
+              <option value="">All Categories</option>
+              <option value="SOS">SOS</option>
+              <option value="MEDICAL">MEDICAL</option>
+              <option value="TRAPPED PERSON">TRAPPED PERSON</option>
+              <option value="RESCUE REQUEST">RESCUE REQUEST</option>
+              <option value="FOOD AND WATER">FOOD AND WATER</option>
+              <option value="GENERAL INFORMATION">GENERAL INFORMATION</option>
+            </select>
+          </label>
+          <label>Status:
+            <select id="flt-status">
+              <option value="">All Statuses</option>
+              <option value="Delivered">Delivered</option>
+              <option value="In Transit">In Transit</option>
+              <option value="Pending">Pending</option>
+              <option value="Failed">Failed</option>
+              <option value="Expired">Expired</option>
+            </select>
+          </label>
+          <button id="btn-export-csv" class="btn-sm" type="button">&#x2B07; Export filtered CSV</button>
+        </div>
+      </div>
+      <div class="scroll-box">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th><th>Src &rarr; Dst</th><th>Category</th><th>Status</th><th>HMAC Auth</th><th>Retries</th><th>Path</th><th>Tick</th>
+            </tr>
+          </thead>
+          <tbody id="msg-table-body">
+            <tr><td colspan="8" style="text-align:center;color:var(--mute)">No messages originated yet</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Dropped Message Recovery Vault -->
+    <div class="panel">
+      <div class="panel-header">
+        <h2>Dropped Message Recovery Vault <span style="font-size:10px;color:var(--ok);text-transform:none;font-weight:normal">(Auto-Preserved on Failure &middot; Restored on Revival)</span></h2>
+        <div class="row">
+          <span class="badge-status" id="vault-held-badge" style="background:#faad14;color:#000">0 in Vault</span>
+          <span class="badge-status" id="vault-restored-badge" style="background:#2ecc71;color:#06101a">0 Restored</span>
+        </div>
+      </div>
+      <div class="scroll-box" style="max-height:170px">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Msg ID</th><th>Node</th><th>Route</th><th>Category</th><th>Drop Reason</th><th>Vault Status</th><th>Ticks</th>
+            </tr>
+          </thead>
+          <tbody id="vault-table-body">
+            <tr><td colspan="7" style="text-align:center;color:var(--mute)">No messages in vault. Fail an active relay to test fault-tolerant preservation!</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT COLUMN -->
+  <div class="col">
+    <!-- Dispatch Alert -->
+    <div class="panel">
+      <div class="panel-header"><h2>Dispatch Emergency Alert</h2></div>
+      <div class="row">
+        <label>From (SRC): <input id="src" type="number" min="0" value="0"></label>
+        <label>To (DST): <input id="dst" type="number" min="0" value="1"></label>
+        <label>Category:
+          <select id="cat">
+            <option value="SOS">SOS (Search &amp; Rescue)</option>
+            <option value="MEDICAL">MEDICAL (Triage)</option>
+            <option value="TRAPPED PERSON">TRAPPED PERSON</option>
+            <option value="RESCUE REQUEST">RESCUE REQUEST</option>
+            <option value="FOOD AND WATER">FOOD AND WATER</option>
+            <option value="GENERAL INFORMATION" selected>GENERAL INFORMATION</option>
+          </select>
+        </label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input id="desc" type="text" placeholder="Incident notes / survivor coordinates..." style="flex:1">
+        <button id="send" class="btn-primary">&#x1F680; Dispatch</button>
+      </div>
+      <div id="action-msg" class="action-message" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- Adaptive Routing Controller -->
+    <div class="panel">
+      <div class="panel-header"><h2>Adaptive Routing &amp; Graph Analytics</h2></div>
+      <div class="row">
+        <label>Strategy:
+          <select id="sel-protocol">
+            <option value="auto" selected>Automatic (Adaptive Controller)</option>
+            <option value="aodv">AODV-style (On-Demand)</option>
+            <option value="flood">Flooding (Multi-Path)</option>
+            <option value="scf">Store-Carry-Forward (DTN)</option>
+          </select>
+        </label>
+        <button id="btn-apply-proto">Apply</button>
+      </div>
+      <div class="rationale-card">
+        <div class="rationale-title" id="rt-title">Active Strategy: AODV</div>
+        <div id="rt-reason" style="color:var(--mute)">Evaluating topology...</div>
+      </div>
+      <div class="grid-2col" id="graph-metrics" style="margin-top:8px"></div>
+    </div>
+
+    <!-- Energy Monitoring -->
+    <div class="panel">
+      <div class="panel-header"><h2>Energy &amp; Battery Monitoring</h2></div>
+      <div class="grid-2col" id="energy-metrics"></div>
+      <div style="margin-top:8px">
+        <div class="row" style="justify-content:space-between;font-size:11px">
+          <span style="color:var(--mute)">Average Network Battery</span>
+          <span id="batt-pct" style="font-weight:700">100%</span>
+        </div>
+        <div class="battery-bar"><div id="batt-fill" class="battery-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <!-- Congestion & Queue -->
+    <div class="panel">
+      <div class="panel-header"><h2>Congestion &amp; Starvation Aging</h2></div>
+      <div class="grid-2col" id="congestion-metrics"></div>
+    </div>
+
+    <!-- Protocol Metrics -->
+    <div class="panel">
+      <div class="panel-header"><h2>Protocol Performance Metrics</h2></div>
+      <div class="grid-2col" id="metrics"></div>
+    </div>
+
+    <!-- Emergency Category Breakdown -->
+    <div class="panel">
+      <div class="panel-header"><h2>Delivery by Emergency Category</h2></div>
+      <div class="grid-2col" id="classes"></div>
+    </div>
+
+    <!-- Simulation Parameters -->
+    <div class="panel">
+      <div class="panel-header"><h2>Simulation Parameters &amp; Reset</h2></div>
+      <div class="row">
+        <label>Nodes: <input id="n" type="number" value="30" min="5" max="80"></label>
+        <label>Traffic: <input id="rate" type="number" value="1" min="0" max="20" step="0.5"></label>
+        <label>Tx/Tick: <input id="cap" type="number" value="3" min="1" max="10"></label>
+      </div>
+      <div class="row" style="margin-top:6px">
+        <label>Queue: <input id="qlim" type="number" value="30" min="3" max="100"></label>
+        <label>Mobility: <input id="mob" type="number" value="0" min="0" max="5" step="0.5"></label>
+        <label>Noise %: <input id="chloss" type="number" value="0" min="0" max="50" step="5"></label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <label>Queue Mode: <select id="sel-priority"><option value="true">Priority + Aging</option><option value="false">FIFO</option></select></label>
+        <label><input type="checkbox" id="chk-energy" checked> Energy-Aware</label>
+        <button id="reset" style="margin-left:auto">Reset</button>
+      </div>
+    </div>
+
+    <!-- Live Event Log -->
+    <div class="panel">
+      <div class="panel-header"><h2>Live Event Log</h2></div>
+      <div class="scroll-box" id="event-log"></div>
+    </div>
+  </div>
+</main>
+
+<!-- Deep Node Inspector Modal -->
+<div id="node-modal">
+  <h3><span id="modal-title">Node Inspector</span> <span class="close" id="modal-close">&times;</span></h3>
+  <div class="grid-2col" id="node-modal-content"></div>
+  <div class="row" style="margin-top:10px;gap:5px">
+    <button id="modal-btn-src" class="btn-sm">Set SRC</button>
+    <button id="modal-btn-dst" class="btn-sm">Set DST</button>
+    <button id="modal-btn-sos" class="btn-danger btn-sm">SOS &rarr; HQ</button>
+    <button id="modal-btn-toggle" class="btn-danger btn-sm" style="margin-left:auto">Fail Node</button>
+    <button id="modal-btn-recharge" class="btn-warn btn-sm">&#x26A1; +100%</button>
+  </div>
+  <div class="sub-section">
+    <h4>AODV Routing Table (<span id="modal-rt-count">0</span>)</h4>
+    <div id="modal-routes" style="max-height:95px;overflow-y:auto;font-size:10.5px;color:var(--mute)"></div>
+  </div>
+  <div class="sub-section">
+    <h4>Queue &amp; DTN Bundles</h4>
+    <div id="modal-buffers" style="max-height:95px;overflow-y:auto;font-size:10.5px;color:var(--mute)"></div>
+  </div>
+</div>
+
+<!-- Benchmark Comparison Modal -->
+<div id="bench-modal">
+  <div id="bench-card">
+    <div class="panel-header" style="margin-bottom:12px">
+      <h2 style="font-size:14px;color:#fff">RescueNet Experimental Evaluation (Scenarios S1 &ndash; S8 across 5 Seeds)</h2>
+      <button id="bench-close" class="btn-sm">Close</button>
+    </div>
+    <div class="scroll-box" style="max-height:280px">
+      <table class="data-table">
+        <thead>
+          <tr><th>Scenario</th><th>Protocol</th><th>Priority</th><th>PDR (%)</th><th>SOS PDR (%)</th><th>Overhead</th><th>Avg Delay</th><th>Lifetime</th><th>Depleted</th></tr>
+        </thead>
+        <tbody id="bench-tbody"><tr><td colspan="9" style="text-align:center">Loading benchmarks...</td></tr></tbody>
+      </table>
+    </div>
+    <div class="chart-gallery" id="bench-charts"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+const $ = id => document.getElementById(id);
+
+const TRAVERSAL_COLORS = {
+  'SOS': '#ff4d4f',
+  'MEDICAL': '#ffa940',
+  'TRAPPED PERSON': '#b37feb',
+  'TRAPPED': '#b37feb',
+  'RESCUE REQUEST': '#13c2c2',
+  'RESCUE': '#13c2c2',
+  'FOOD AND WATER': '#52c41a',
+  'FOOD': '#52c41a',
+  'GENERAL INFORMATION': '#40a9ff',
+  'GENERAL INFO': '#40a9ff',
+  'INFO': '#40a9ff',
+  'ACK': '#2ecc71',
+  'RREQ': '#fadb14',
+  'RREP': '#fadb14',
+  'RERR': '#ff7875',
+  'DTN': '#e056fd',
+};
+const COLORS = {0:'#ff4d4f', 1:'#ffa940', 2:'#b37feb', 3:'#13c2c2', 4:'#52c41a', 5:'#40a9ff'};
+
+let state = null, timer = null, busy = false, selectedNodeId = null, hoveredNodeId = null;
+let leafletMap = null, leafletMarkers = {}, leafletLinks = [], leafletInspectedRoute = null, leafletBarrier = null, activeView = 'canvas';
+let mapTileWarningShown = false;
+let pinnedPath = null, messageCache = [];
+let animTick = 0;
+let actionMessageTimer = null;
+function readPreference(key, fallback) {
+  try { return localStorage.getItem(key) ?? fallback; } catch (_) { return fallback; }
+}
+function writePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch (_) { /* Browser privacy settings may disable local storage. */ }
+}
+let topologyMode = readPreference('rescuenet-topology-mode', 'mesh');
+if (!['mesh', 'traffic', 'health'].includes(topologyMode)) topologyMode = 'mesh';
+let focusProblems = readPreference('rescuenet-focus-problems', 'false') === 'true';
+
+function prepareCanvas(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const pixelWidth = Math.max(1, Math.round(rect.width * dpr));
+  const pixelHeight = Math.max(1, Math.round(rect.height * dpr));
+  if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+    canvas.width = pixelWidth;
+    canvas.height = pixelHeight;
+  }
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, width: rect.width, height: rect.height};
+}
+let dragNodeId = null, dragMoved = false;
+
+function showActionMessage(message, error=false) {
+  const node = $('action-msg');
+  node.textContent = message;
+  node.classList.toggle('error', error);
+  node.style.display = message ? 'block' : 'none';
+  clearTimeout(actionMessageTimer);
+  if (message) actionMessageTimer = setTimeout(() => { node.style.display = 'none'; }, 6500);
+}
+window.addEventListener('error', event => {
+  if (event.message) showActionMessage(`Page error: ${event.message}`, true);
+});
+window.addEventListener('unhandledrejection', event => {
+  const reason = event.reason?.message || String(event.reason || 'Unexpected action error');
+  showActionMessage(reason, true);
+});
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)};
+  try {
+    const r = await fetch(path, opt);
+    const j = await r.json();
+    if (!r.ok) { showActionMessage(j.error || `Request failed (${r.status})`, true); return null; }
+    return j;
+  } catch(e) {
+    showActionMessage('Could not reach the simulator API. Check that RescueNet is still running.', true);
+    return null;
+  }
+}
+
+function syncConfigInputs() {
+  if (!state || !state.config) return;
+  const c = state.config;
+  $('n').value = c.n;
+  $('rate').value = c.traffic_rate;
+  $('cap').value = c.capacity;
+  $('qlim').value = c.queue_limit ?? 30;
+  $('mob').value = c.mobility;
+  $('chloss').value = Math.round((c.channel_loss || 0) * 100);
+  $('sel-protocol').value = c.protocol;
+  $('sel-priority').value = String(c.priority);
+  $('chk-energy').checked = !!c.energy_aware;
+}
+
+// ------------------------------------------------------------- Route / Connection Resolver
+function findBfsPath(src, dst) {
+  if (!state || src === dst) return null;
+  const adj = {};
+  state.nodes.forEach(n => { if (n.alive) adj[n.id] = []; });
+  state.links.forEach(([a, b]) => {
+    if (adj[a] && adj[b]) { adj[a].push(b); adj[b].push(a); }
+  });
+  const queue = [[src]], visited = new Set([src]);
+  while (queue.length > 0) {
+    const path = queue.shift();
+    const last = path[path.length - 1];
+    if (last === dst) return path;
+    for (const nb of (adj[last] || [])) {
+      if (!visited.has(nb)) { visited.add(nb); queue.push([...path, nb]); }
+    }
+  }
+  return null;
+}
+
+function getActiveInspectionPath() {
+  const s = +$('src').value, d = +$('dst').value;
+  if (pinnedPath && pinnedPath[0] === s && pinnedPath[pinnedPath.length - 1] === d) return pinnedPath;
+  if (state && state.paths) {
+    const rec = state.paths.slice().reverse().find(p => p.path[0] === s && p.path[p.path.length - 1] === d);
+    if (rec && rec.path) return rec.path;
+  }
+  return findBfsPath(s, d);
+}
+
+function updateConnectionInspector() {
+  const s = +$('src').value, d = +$('dst').value;
+  $('inspect-pair').textContent = `Node ${s} \u2192 Node ${d}`;
+  if (!state) return;
+
+  const path = getActiveInspectionPath();
+  const badge = $('inspect-path-badge');
+  const desc = $('inspect-route-desc');
+  const sNode = state.nodes.find(n => n.id === s);
+  const dNode = state.nodes.find(n => n.id === d);
+
+  if (s === d) {
+    badge.className = 'path-badge path-none'; badge.textContent = 'Same Node';
+    desc.textContent = 'Source and Destination cannot be identical';
+  } else if (!sNode?.alive) {
+    badge.className = 'path-badge path-none'; badge.textContent = 'Source Down';
+    desc.textContent = `Node ${s} is inactive or failed`;
+  } else if (!dNode?.alive) {
+    badge.className = 'path-badge path-none'; badge.textContent = 'Dest Down';
+    desc.textContent = `Node ${d} is inactive or failed`;
+  } else if (path && path.length > 1) {
+    badge.className = 'path-badge path-ok';
+    const hops = path.length - 1;
+    badge.textContent = hops === 1 ? 'Direct Link' : `${hops}-Hop Path`;
+    desc.innerHTML = `Active Route: <strong>${path.join(' &rarr; ')}</strong> (${hops} hop${hops > 1 ? 's' : ''})`;
+  } else if (state.partitioned) {
+    badge.className = 'path-badge path-none'; badge.textContent = 'Partitioned (DTN Active)';
+    desc.textContent = 'Clusters severed. DTN Store-Carry-Forward / Rescue Drone buffering active.';
+  } else {
+    badge.className = 'path-badge path-none'; badge.textContent = 'No Connection';
+    desc.textContent = `No active path between Node ${s} and Node ${d}`;
+  }
+}
+
+function updateTraversalStream(transmissions) {
+  const el = $('traversal-items');
+  if (!transmissions || transmissions.length === 0) {
+    el.innerHTML = '<span style="color:var(--mute)">No active packet traversals this tick</span>';
+    return;
+  }
+  el.innerHTML = transmissions.slice(-8).map(tx => {
+    const cat = tx.kind === 'DTN' ? 'DTN' : (tx.category || tx.kind || 'INFO');
+    const col = TRAVERSAL_COLORS[cat] || TRAVERSAL_COLORS[tx.kind] || '#40a9ff';
+    return `<span class="badge-cat" style="background:${col};color:#fff;font-size:10.5px;padding:3px 8px;box-shadow:0 0 6px ${col}66">
+      ${tx.from} &rarr; ${tx.to} [${tx.kind === 'DTN' ? 'DTN:' + (tx.category||'') : cat} ${tx.msg_id || ''}]
+    </span>`;
+  }).join('');
+}
+
+// ------------------------------------------------------------- Leaflet Map
+function initLeafletMap() {
+  if (leafletMap) return true;
+  if (typeof L === 'undefined') return false;
+  try {
+    leafletMap = L.map('leaflet-map').setView([27.7172, 85.3240], 13);
+    const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18, attribution: '&copy; OpenStreetMap'
+    }).addTo(leafletMap);
+    tiles.on('tileerror', () => {
+      if (!mapTileWarningShown) {
+        mapTileWarningShown = true;
+        showActionMessage('Map tiles could not load. Check your internet connection; the topology canvas remains available.');
+      }
+    });
+    return true;
+  } catch(err) {
+    console.warn("Leaflet offline fallback active", err);
+    leafletMap = null;
+    return false;
+  }
+}
+
+function updateLeafletMap() {
+  if (!leafletMap || !state) return;
+  leafletLinks.forEach(l => leafletMap.removeLayer(l));
+  leafletLinks = [];
+  if (leafletInspectedRoute) { leafletMap.removeLayer(leafletInspectedRoute); leafletInspectedRoute = null; }
+  if (leafletBarrier) { leafletMap.removeLayer(leafletBarrier); leafletBarrier = null; }
+
+  const activeIds = new Set(state.nodes.map(n => n.id));
+  Object.keys(leafletMarkers).forEach(id => {
+    if (!activeIds.has(+id)) { leafletMap.removeLayer(leafletMarkers[id]); delete leafletMarkers[id]; }
+  });
+
+  const pos = {};
+  state.nodes.forEach(n => {
+    const lat = n.simulated_location.lat, lng = n.simulated_location.lng;
+    pos[n.id] = [lat, lng];
+    const isDrone = n.role === 'mule', isRescue = n.is_rescue;
+    const isSrc = n.id === +$('src').value, isDst = n.id === +$('dst').value;
+    const color = !n.alive ? '#637282' : isDrone ? '#00e5ff' : isRescue ? '#f1c40f' : isSrc ? '#388bfd' : isDst ? '#e74c3c' : n.congested ? '#e67e22' : '#2ecc71';
+    const radius = isDrone ? 11 : isRescue ? 10 : (isSrc || isDst) ? 9 : 7;
+
+    if (!leafletMarkers[n.id]) {
+      const marker = L.circleMarker([lat, lng], {
+        radius, fillColor: color, color: '#fff', weight: (isSrc || isDst || isDrone) ? 3 : 1.2, fillOpacity: 0.92
+      }).addTo(leafletMap);
+      marker.on('click', () => showNodeModal(n.id));
+      leafletMarkers[n.id] = marker;
+    } else {
+      leafletMarkers[n.id].setLatLng([lat, lng]);
+      leafletMarkers[n.id].setStyle({fillColor: color, radius, weight: (isSrc || isDst || isDrone) ? 3 : 1.2});
+    }
+    leafletMarkers[n.id].bindTooltip(
+      `<strong>Node ${n.id} ${isDrone ? '[RESCUE DRONE]' : isRescue ? '&#x2605; [HQ]' : ''}</strong><br/>` +
+      `Status: ${n.alive ? 'Active' : 'Failed'} | Batt: ${n.battery}%<br/>Queue: ${n.queue} | DTN: ${n.dtn_queue}`,
+      {permanent: false, direction: 'top'}
+    );
+  });
+
+  state.links.forEach(([a, b]) => {
+    if (pos[a] && pos[b]) {
+      leafletLinks.push(L.polyline([pos[a], pos[b]], {color: '#475f7b', weight: 1.3, opacity: 0.5}).addTo(leafletMap));
+    }
+  });
+
+  if (state.partitioned) {
+    leafletBarrier = L.polyline([[27.7172 - 0.025, 85.3240], [27.7172 + 0.025, 85.3240]], {
+      color: '#9b59b6', weight: 3, dashArray: '8, 8'
+    }).addTo(leafletMap);
+  }
+
+  (state.transmissions || []).slice(-10).forEach(tx => {
+    if (pos[tx.from] && pos[tx.to]) {
+      const col = TRAVERSAL_COLORS[tx.kind === 'DTN' ? 'DTN' : (tx.category || tx.kind)] || '#40a9ff';
+      leafletLinks.push(L.polyline([pos[tx.from], pos[tx.to]], {color: col, weight: 3.5, opacity: 0.9}).addTo(leafletMap));
+    }
+  });
+
+  const activePath = getActiveInspectionPath();
+  if (activePath && activePath.length > 1) {
+    const latlngs = activePath.map(id => pos[id]).filter(Boolean);
+    if (latlngs.length === activePath.length) {
+      leafletInspectedRoute = L.polyline(latlngs, {color: '#388bfd', weight: 4.5, opacity: 0.85, dashArray: '6, 6'}).addTo(leafletMap);
+    }
+  }
+}
+
+// ------------------------------------------------------------- Canvas Map
+function drawCanvas() {
+  if (!state) return;
+  const c = $('canvas-map'), surface = prepareCanvas(c), g = surface.ctx;
+  const width = surface.width, height = surface.height;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sX = width / state.area, sY = height / state.area;
+  g.clearRect(0, 0, width, height);
+  animTick += 0.05;
+
+  // Subtle grid
+  g.strokeStyle = '#0e1722'; g.lineWidth = 1;
+  for (let gx = 0; gx < width; gx += 80) { g.beginPath(); g.moveTo(gx, 0); g.lineTo(gx, height); g.stroke(); }
+  for (let gy = 0; gy < height; gy += 80) { g.beginPath(); g.moveTo(0, gy); g.lineTo(width, gy); g.stroke(); }
+
+  if (state.partitioned) {
+    g.strokeStyle = '#9b59b6'; g.lineWidth = 1.8; g.setLineDash([6, 6]);
+    g.beginPath(); g.moveTo(width / 2, 0); g.lineTo(width / 2, height); g.stroke();
+    g.setLineDash([]);
+    g.fillStyle = '#c58af9'; g.font = 'bold 11px system-ui'; g.textAlign = 'center';
+    g.fillText('PARTITION BARRIER (Isolated West / East Sectors)', width / 2, 16);
+  }
+
+  const pos = {};
+  state.nodes.forEach(n => pos[n.id] = [n.x * sX, n.y * sY]);
+
+  // Radio range halo for hovered or selected node
+  const focusId = hoveredNodeId !== null ? hoveredNodeId : selectedNodeId;
+  if (focusId !== null && pos[focusId]) {
+    const fn = state.nodes.find(n => n.id === focusId);
+    if (fn && fn.alive) {
+      g.beginPath();
+      g.ellipse(pos[focusId][0], pos[focusId][1], state.radio * sX, state.radio * sY, 0, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(56, 139, 253, 0.05)'; g.fill();
+      g.strokeStyle = 'rgba(56, 139, 253, 0.30)'; g.lineWidth = 1; g.setLineDash([4, 4]); g.stroke(); g.setLineDash([]);
+    }
+  }
+
+  // 1. Background Links (hide these in focused views to reduce visual clutter)
+  if (topologyMode === 'mesh') {
+  g.lineWidth = 1; g.strokeStyle = 'rgba(76, 112, 145, 0.30)';
+  state.links.forEach(([a, b], linkIndex) => {
+    if (!pos[a] || !pos[b]) return;
+    const [x1, y1] = pos[a], [x2, y2] = pos[b];
+    g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+
+    // Keep only a few small pulses moving so a dense mesh remains readable.
+    if (linkIndex % 7 !== 0 || reduceMotion) return;
+    const t = (animTick * 0.48 + (a * 0.173 + b * 0.319)) % 1;
+    const px = x1 + (x2 - x1) * t, py = y1 + (y2 - y1) * t;
+    g.save();
+    g.shadowColor = '#54c8ff'; g.shadowBlur = 4;
+    g.beginPath(); g.arc(px, py, 1.6, 0, Math.PI * 2);
+    g.fillStyle = '#e8faff'; g.fill();
+    g.restore();
+  });
+  }
+
+  // 2. Drone patrol trails
+  state.nodes.filter(n => topologyMode === 'mesh' && n.role === 'mule' && n.trail && n.trail.length > 1).forEach(d => {
+    g.strokeStyle = 'rgba(0, 229, 255, 0.45)'; g.lineWidth = 1.5; g.setLineDash([3, 4]);
+    g.beginPath();
+    d.trail.forEach(([tx, ty], i) => i ? g.lineTo(tx * sX, ty * sY) : g.moveTo(tx * sX, ty * sY));
+    g.stroke(); g.setLineDash([]);
+  });
+
+  // 3. Recent completed trails
+  state.paths.slice(-3).forEach((p, i, arr) => {
+    g.strokeStyle = COLORS[p.priority] || '#388bfd';
+    g.lineWidth = 1.6; g.globalAlpha = 0.2 + 0.25 * (i + 1) / arr.length;
+    g.beginPath();
+    p.path.forEach((id, k) => { if (pos[id]) k ? g.lineTo(...pos[id]) : g.moveTo(...pos[id]); });
+    g.stroke();
+  });
+  g.globalAlpha = 1;
+
+  // 4. Inspected / Selected Route
+  const currentSrc = +$('src').value, currentDst = +$('dst').value;
+  const inspectedPath = getActiveInspectionPath();
+  if (inspectedPath && inspectedPath.length > 1) {
+    g.strokeStyle = 'rgba(56, 139, 253, 0.25)'; g.lineWidth = 8;
+    g.beginPath(); inspectedPath.forEach((id, k) => { if (pos[id]) k ? g.lineTo(...pos[id]) : g.moveTo(...pos[id]); }); g.stroke();
+    g.strokeStyle = '#388bfd'; g.lineWidth = 2.5; g.setLineDash([6, 4]);
+    g.beginPath(); inspectedPath.forEach((id, k) => { if (pos[id]) k ? g.lineTo(...pos[id]) : g.moveTo(...pos[id]); }); g.stroke();
+    g.setLineDash([]);
+  }
+
+  // 5. Live Active Packet Traversals
+  (state.transmissions || []).slice(-14).forEach((tx, idx) => {
+    const u = tx.from, v = tx.to;
+    if (pos[u] && pos[v]) {
+      const [x1, y1] = pos[u], [x2, y2] = pos[v];
+      const col = TRAVERSAL_COLORS[tx.kind === 'DTN' ? 'DTN' : (tx.category || tx.kind)] || '#40a9ff';
+      const isUrgent = (tx.category === 'SOS');
+
+      g.save();
+      g.strokeStyle = col; g.lineWidth = isUrgent ? 3.8 : 2.5;
+      g.shadowColor = col; g.shadowBlur = isUrgent ? 8 : 5;
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      g.restore();
+      g.strokeStyle = '#f2fbff'; g.globalAlpha = 0.9; g.lineWidth = isUrgent ? 1.15 : 0.8;
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+      g.globalAlpha = 1;
+
+      const dx = x2 - x1, dy = y2 - y1, angle = Math.atan2(dy, dx);
+      const midX = (x1 + x2) / 2, midY = (y1 + y2) / 2, arrowLen = isUrgent ? 10 : 8;
+      g.fillStyle = col;
+      g.beginPath();
+      g.moveTo(midX + Math.cos(angle) * arrowLen, midY + Math.sin(angle) * arrowLen);
+      g.lineTo(midX - Math.cos(angle - Math.PI / 6) * arrowLen, midY - Math.sin(angle - Math.PI / 6) * arrowLen);
+      g.lineTo(midX - Math.cos(angle + Math.PI / 6) * arrowLen, midY - Math.sin(angle + Math.PI / 6) * arrowLen);
+      g.closePath(); g.fill();
+
+      const t = ((animTick + idx * 0.2) % 1.0);
+      const px = x1 + dx * t, py = y1 + dy * t;
+      g.save(); g.shadowColor = col; g.shadowBlur = 10;
+      g.beginPath(); g.arc(px, py, isUrgent ? 5.5 : 4.2, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill();
+      g.restore();
+      g.beginPath(); g.arc(px, py, isUrgent ? 8 : 6.5, 0, Math.PI * 2); g.strokeStyle = col; g.lineWidth = 2; g.stroke();
+    }
+  });
+
+  // 6. Nodes
+  state.nodes.forEach(n => {
+    g.save();
+    const [x, y] = pos[n.id];
+    const isSrc = (n.id === currentSrc), isDst = (n.id === currentDst), isDrone = (n.role === 'mule');
+    const problemNode = !n.alive || n.battery < 25 || n.congested || n.articulation;
+    if (focusProblems && !problemNode && !isSrc && !isDst) g.globalAlpha = 0.2;
+
+    if (n.alive && n.articulation && !isDrone) {
+      g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2);
+      g.strokeStyle = '#f39c12'; g.lineWidth = 1.3; g.setLineDash([3, 3]); g.stroke(); g.setLineDash([]);
+    }
+    if (n.alive && n.congested) {
+      g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(230, 126, 34, 0.28)'; g.fill();
+      g.strokeStyle = '#e67e22'; g.lineWidth = 1.5; g.stroke();
+    }
+
+    if (isDrone) {
+      // Diamond drone shape
+      g.beginPath();
+      g.moveTo(x, y - 13); g.lineTo(x + 13, y); g.lineTo(x, y + 13); g.lineTo(x - 13, y); g.closePath();
+      g.fillStyle = '#00e5ff'; g.fill();
+      g.strokeStyle = '#ffffff'; g.lineWidth = 2; g.stroke();
+      if (n.dtn_queue > 0) {
+        g.fillStyle = '#e056fd'; g.fillRect(x + 8, y - 16, 28, 13);
+        g.fillStyle = '#fff'; g.font = 'bold 9px system-ui'; g.textAlign = 'center';
+        g.fillText(`DTN:${n.dtn_queue}`, x + 22, y - 9);
+      }
+    } else {
+      g.beginPath(); g.arc(x, y, n.is_rescue ? 12 : 9, 0, Math.PI * 2);
+      const healthColor = n.battery < 20 ? '#ff4d4f' : n.battery < 50 ? '#ffa940' : '#2ecc71';
+      g.fillStyle = !n.alive ? '#637282' : n.is_rescue ? '#f1c40f' : isSrc ? '#388bfd' : isDst ? '#e74c3c' : healthColor;
+      g.fill();
+      g.strokeStyle = !n.alive ? '#a2afbd' : n.battery < 20 ? '#ff8c83' : n.battery < 50 ? '#ffd085' : '#70e5a2';
+      g.lineWidth = 1.2; g.stroke();
+      if (n.alive) {
+        const pct = Math.max(0, Math.min(100, n.battery)) / 100.0;
+        if (pct < 0.995) {
+          const batteryRadius = n.is_rescue ? 15 : 12;
+          g.beginPath(); g.arc(x, y, batteryRadius, 0, Math.PI * 2);
+          g.strokeStyle = 'rgba(151, 171, 191, 0.28)'; g.lineWidth = 1.6; g.stroke();
+          g.beginPath(); g.arc(x, y, batteryRadius, -Math.PI / 2, -Math.PI / 2 + pct * Math.PI * 2);
+          g.strokeStyle = n.battery < 20 ? '#ff4d4f' : '#ffa940';
+          g.lineWidth = 1.8; g.stroke();
+        }
+      }
+      if (n.dtn_queue > 0 && n.alive) {
+        g.beginPath(); g.arc(x + 9, y - 9, 5, 0, Math.PI * 2); g.fillStyle = '#e056fd'; g.fill();
+      }
+    }
+
+    if (isSrc) {
+      g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.strokeStyle = '#388bfd'; g.lineWidth = 2.4; g.stroke();
+      g.fillStyle = '#58a6ff'; g.font = 'bold 9.5px system-ui'; g.textAlign = 'center'; g.fillText('SRC', x, y - 19);
+    }
+    if (isDst) {
+      g.beginPath(); g.arc(x, y, 17, 0, Math.PI * 2); g.strokeStyle = '#f85149'; g.lineWidth = 2.4; g.stroke();
+      g.fillStyle = '#ff7b72'; g.font = 'bold 9.5px system-ui'; g.textAlign = 'center'; g.fillText('DST', x, y - 19);
+    }
+
+    g.fillStyle = (isSrc || isDst) ? '#fff' : '#06101a';
+    g.font = (n.is_rescue || isDrone ? 'bold 10.5px' : 'bold 9.5px') + ' system-ui';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(isDrone ? 'D' : n.id, x, y + 0.5);
+    if (topologyMode === 'health' && !isDrone && (n.battery < 25 || !n.alive || n.congested)) {
+      const tag = !n.alive ? 'DOWN' : n.battery < 25 ? `${Math.round(n.battery)}%` : 'QUEUE';
+      g.font = 'bold 8px system-ui'; g.textBaseline = 'bottom';
+      g.fillStyle = !n.alive || n.battery < 25 ? '#ff8c83' : '#ffd085';
+      g.fillText(tag, x, y - 13);
+    }
+    g.restore();
+  });
+}
+
+function drawChart() {
+  if (!state) return;
+  const c = $('chart'), surface = prepareCanvas(c), g = surface.ctx;
+  const width = surface.width, height = surface.height;
+  g.clearRect(0, 0, width, height);
+  g.strokeStyle = '#1d2b3a'; g.fillStyle = '#8fa3b8'; g.font = '10px system-ui'; g.lineWidth = 1;
+  [0, 50, 100].forEach(v => {
+    const y = height - 20 - v * (height - 35) / 100;
+    g.beginPath(); g.moveTo(34, y); g.lineTo(width - 10, y); g.stroke();
+    g.fillText(v + '%', 4, y + 3);
+  });
+  const h = state.history;
+  if (!h || h.length < 2) return;
+
+  const plot = (getter, color, width) => {
+    g.strokeStyle = color; g.lineWidth = width; g.beginPath();
+    h.forEach((p, i) => {
+      const x = 36 + i * (surface.width - 50) / (h.length - 1);
+      const y = height - 20 - Math.max(0, Math.min(100, getter(p))) * (height - 35) / 100;
+      i ? g.lineTo(x, y) : g.moveTo(x, y);
+    });
+    g.save(); g.shadowColor = color; g.shadowBlur = 5; g.stroke(); g.restore();
+    g.lineWidth = Math.max(1, width * 0.58);
+    g.stroke();
+  };
+  plot(p => p.pdr, '#2ecc71', 2.2);
+  plot(p => p.pdr_sos !== undefined ? p.pdr_sos : p.pdr, '#ff6b6b', 1.8);
+  plot(p => p.avg_battery !== undefined ? p.avg_battery : 100, '#388bfd', 1.6);
+}
+
+function grid(el, rows) {
+  el.innerHTML = rows.map(([k, v]) => `<div class="k">${k}</div><div class="v">${v}</div>`).join('');
+}
+
+function updateMessageTable(messages) {
+  messageCache = messages || [];
+  const tb = $('msg-table-body');
+  if (!messages || messages.length === 0) {
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--mute)">No messages match filters</td></tr>';
+    return;
+  }
+  tb.innerHTML = messages.map(m => {
+    const shortCat = m.category.replace(/\s+/g, '');
+    const pathStr = (m.route && m.route.length) ? m.route.join(' &rarr; ') : '-';
+    const authBadge = m.auth_tag ? `<span class="hmac-ok" title="HMAC-SHA256: ${m.auth_tag}">&#x2713; ${m.auth_tag.slice(0,6)}</span>` : '-';
+    return `<tr tabindex="0" role="button" onclick="selectHistoricalMessage(${m.src}, ${m.dst}, '${(m.route || []).join(',')}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectHistoricalMessage(${m.src}, ${m.dst}, '${(m.route || []).join(',')}')}">
+      <td><code>${m.msg_id}</code></td>
+      <td><strong>${m.src}</strong> &rarr; <strong>${m.dst}</strong></td>
+      <td><span class="badge-cat badge-${shortCat}">${m.category}</span></td>
+      <td><span class="badge-status status-${m.status.replace(/\s+/g, '-')}">${m.status}</span></td>
+      <td>${authBadge}</td>
+      <td>${m.retries}</td>
+      <td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#58a6ff">${pathStr}</td>
+      <td>t=${m.created_tick}</td>
+    </tr>`;
+  }).join('');
+}
+
+function updateVaultTable(records) {
+  const tb = $('vault-table-body');
+  if (!records || records.length === 0) {
+    tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--mute)">No dropped messages in vault. Fail an active relay to test preservation!</td></tr>';
+    return;
+  }
+  tb.innerHTML = records.map(r => {
+    const isRestored = r.status.includes('Restored');
+    const badgeStyle = isRestored ? 'background:#2ecc71;color:#06101a' : 'background:#faad14;color:#000';
+    const timing = isRestored ? `t=${r.stored_tick} &rarr; t=${r.restored_tick}` : `t=${r.stored_tick}`;
+    const shortCat = r.category.replace(/\s+/g, '');
+    return `<tr>
+      <td><code>${r.msg_id}</code></td>
+      <td><strong>Node #${r.node_id}</strong></td>
+      <td>${r.src} &rarr; ${r.dst}</td>
+      <td><span class="badge-cat badge-${shortCat}">${r.category}</span></td>
+      <td style="color:var(--warn);font-size:10.5px">${r.reason}</td>
+      <td><span class="badge-status" style="${badgeStyle}">${r.status}</span></td>
+      <td>${timing}</td>
+    </tr>`;
+  }).join('');
+}
+
+function selectHistoricalMessage(src, dst, routeCsv) {
+  $('src').value = src; $('dst').value = dst;
+  if (routeCsv) pinnedPath = routeCsv.split(',').map(Number);
+  updateConnectionInspector(); drawCanvas();
+  if (activeView === 'leaflet') updateLeafletMap();
+}
+
+async function showNodeModal(nid) {
+  const node = state.nodes.find(n => n.id === nid);
+  if (!node) return;
+  selectedNodeId = nid;
+  const d = await api(`/api/node/${nid}`);
+  const roleLabel = node.role === 'mule' ? '&#x1F6F8; Rescue Drone (DTN)' : node.is_rescue ? '&#x2605; Rescue HQ' : 'Mesh Relay';
+
+  $('modal-title').innerHTML = `Node #${node.id} <span style="font-size:11px;color:#58a6ff;font-weight:600">${roleLabel}</span>`;
+  $('node-modal-content').innerHTML = `
+    <div class="k">Status</div><div class="v">${node.alive ? '<span style="color:#2ecc71">Active</span>' : '<span style="color:#e74c3c">Failed</span>'}${node.articulation ? ' <span style="color:#f39c12">(Bridge)</span>' : ''}</div>
+    <div class="k">Battery</div><div class="v">${node.battery}%</div>
+    <div class="k">Queue / DTN / Vault</div><div class="v">${node.queue} / ${node.dtn_queue} / ${node.vault_count || 0}</div>
+    <div class="k">Neighbors</div><div class="v">${(d?.neighbors || []).join(', ') || 'None'}</div>
+    <div class="k">Coordinates</div><div class="v">(${node.x}, ${node.y})</div>
+    <div class="k">Simulated GPS</div><div class="v">${node.simulated_location.lat}, ${node.simulated_location.lng}</div>
+  `;
+
+  const routes = d?.routes || [];
+  $('modal-rt-count').textContent = routes.length;
+  $('modal-routes').innerHTML = routes.length
+    ? routes.map(r => `<div>dst <strong>${r.dst}</strong> &rarr; via <strong>${r.next_hop}</strong> (${r.hops}h, cost ${r.cost}, ttl ${r.ttl_left})</div>`).join('')
+    : '<div>No active AODV routes cached</div>';
+
+  const qi = d?.queue_items || [], db = d?.dtn_bundles || [];
+  $('modal-buffers').innerHTML = (qi.length || db.length)
+    ? qi.map(p => `<div>[Q] ${p.msg_id} (${p.src}&rarr;${p.dst}, ${p.category}, wait ${p.wait}t)</div>`).join('') +
+      db.map(b => `<div style="color:#e056fd">[DTN] ${b.bundle_id} (${b.src}&rarr;${b.dst}, copies ${b.copies_made})</div>`).join('')
+    : '<div>Queues and DTN buffers empty</div>';
+
+  $('modal-btn-toggle').textContent = node.alive ? 'Fail Node' : 'Revive Node';
+  $('modal-btn-sos').disabled = !node.alive || node.role === 'hq';
+  $('modal-btn-sos').title = node.role === 'hq' ? 'Select a field or relay node to originate an SOS' : !node.alive ? 'Revive this node before sending an SOS' : '';
+  $('node-modal').style.display = 'block';
+  drawCanvas();
+}
+
+function render() {
+  if (!state) return;
+  const m = state.summary, cfg = state.config, ga = state.graph_analytics || {};
+
+  $('clock').textContent = `tick ${state.tick}`;
+  $('pill-proto').textContent = cfg.protocol === 'auto' ? `AUTO \u2192 ${state.adaptive.active.toUpperCase()}` : state.adaptive.active.toUpperCase();
+  $('pill-congestion').textContent = state.congestion.congestion_level;
+  $('pill-congestion').className = `status-pill ${state.congestion.congestion_level.toLowerCase()}`;
+  $('pill-clusters').textContent = `${ga.components || 1} CLUSTER${(ga.components || 1) > 1 ? 'S' : ''}`;
+  $('pill-partition').style.display = state.partitioned ? 'inline-block' : 'none';
+  $('pill-drone').style.display = (ga.drones || 0) > 0 ? 'inline-block' : 'none';
+  $('btn-toggle-partition').textContent = state.partitioned ? 'Reconnect Groups' : 'Partition Network';
+  $('btn-toggle-drone').textContent = (ga.drones || 0) > 0 ? 'Recall Drone' : '\u{1F6F8} Deploy Drone';
+
+  const sosCount = (state.active_sos || []).length;
+  $('sos-banner').style.display = sosCount > 0 ? 'flex' : 'none';
+  if (sosCount > 0) $('sos-banner-count').textContent = `${sosCount} active SOS alert${sosCount > 1 ? 's' : ''}`;
+
+  const aliveCount = state.nodes.filter(n => n.alive).length;
+  $('st-nodes').textContent = state.nodes.length;
+  $('st-active').textContent = aliveCount;
+  $('st-failed').textContent = state.nodes.length - aliveCount;
+  $('st-pdr').textContent = m.pdr + '%';
+  $('st-sospdr').textContent = (m.pdr_SOS || 0) + '%';
+  $('st-battery').textContent = state.energy.avg_battery + '%';
+  $('st-dtn').textContent = state.scf.current_buffered;
+  $('st-acks').textContent = state.reliable.acks_received;
+  $('st-aps').textContent = (ga.articulation_points || []).length;
+
+  const avgB = state.energy.avg_battery;
+  $('batt-pct').textContent = avgB + '%';
+  const bFill = $('batt-fill');
+  bFill.style.width = avgB + '%';
+  bFill.className = 'battery-fill ' + (avgB < 20 ? 'crit' : avgB < 50 ? 'low' : '');
+
+  $('rt-title').textContent = `Active Strategy: ${state.adaptive.active.toUpperCase()} (${cfg.protocol.toUpperCase()})`;
+  $('rt-reason').textContent = state.adaptive.reason;
+
+  grid($('graph-metrics'), [
+    ['Connected Clusters', ga.components || 1],
+    ['Avg Node Degree', (ga.avg_degree || 0) + ' links/node'],
+    ['Critical Bridge Nodes', (ga.articulation_points || []).slice(0, 6).join(', ') || 'None'],
+    ['Channel Drops', ga.channel_drops || 0],
+  ]);
+
+  grid($('energy-metrics'), [
+    ['Avg / Min Battery', `${state.energy.avg_battery}% / ${state.energy.min_battery}%`],
+    ['Depleted / Low (<20%)', `${state.energy.depleted_nodes} / ${state.energy.low_battery_nodes}`],
+    ['Energy Consumed', state.energy.total_energy_consumed + '%'],
+    ['Energy-Aware Routing', state.energy.energy_aware_enabled ? 'Enabled' : 'Disabled'],
+  ]);
+
+  grid($('congestion-metrics'), [
+    ['Congestion Level', state.congestion.congestion_level],
+    ['Congested Nodes', state.congestion.congested_count],
+    ['Max Queue Length', `${state.congestion.max_queue_length} / ${cfg.queue_limit ?? 30}`],
+    ['Avg Wait / Aging', `${state.congestion.avg_wait_ticks}t (Boost >12t)`],
+  ]);
+
+  grid($('metrics'), [
+    ['Overall / Reliable PDR', `${m.pdr}% / ${state.reliable.pdr_reliable}%`],
+    ['Avg Delay / Hops', `${m.avg_delay}t / ${m.avg_hops}h`],
+    ['Overhead (tx/del)', m.overhead],
+    ['Control Packets', m.tx_ctrl],
+    ['Route Breaks / Repairs', `${m.route_breaks} / ${m.recoveries}`],
+    ['Retries / Dupes Blocked', `${state.reliable.retransmissions} / ${state.reliable.duplicates_suppressed}`],
+  ]);
+
+  grid($('classes'), [
+    ['SOS (Life Safety)', `${m.pdr_SOS || 0}% \u00B7 ${m.delay_SOS || 0}t`],
+    ['MEDICAL (Triage)', `${m.pdr_MEDICAL || 0}% \u00B7 ${m.delay_MEDICAL || 0}t`],
+    ['TRAPPED PERSON', `${m['pdr_TRAPPED PERSON'] || 0}%`],
+    ['RESCUE REQUEST', `${m['pdr_RESCUE REQUEST'] || 0}%`],
+    ['FOOD AND WATER', `${m['pdr_FOOD AND WATER'] || 0}%`],
+    ['GENERAL INFO', `${m.pdr_INFO || 0}% \u00B7 ${m.delay_INFO || 0}t`],
+  ]);
+
+  $('event-log').innerHTML = state.events.slice().reverse().map(e => `<div>${e}</div>`).join('');
+  updateConnectionInspector();
+  updateTraversalStream(state.transmissions);
+
+  if (state.dropped_vault) {
+    $('vault-held-badge').textContent = `${state.dropped_vault.currently_held} in Vault`;
+    $('vault-restored-badge').textContent = `${state.dropped_vault.total_restored} Restored`;
+  }
+  updateVaultTable(state.vault_messages || []);
+  drawCanvas();
+  drawChart();
+  if (activeView === 'leaflet') updateLeafletMap();
+}
+
+async function loadMessages() {
+  const cat = $('flt-cat').value, status = $('flt-status').value;
+  let q = [];
+  if (cat) q.push(`category=${encodeURIComponent(cat)}`);
+  if (status) q.push(`status=${encodeURIComponent(status)}`);
+  const res = await api(`/api/messages${q.length ? '?' + q.join('&') : ''}`);
+  if (res && res.messages) updateMessageTable(res.messages);
+}
+
+function csvCell(value) {
+  return `"${String(value ?? '').replace(/"/g, '""')}"`;
+}
+
+async function exportFilteredMessagesCsv() {
+  const params = new URLSearchParams({limit: '500'});
+  if ($('flt-cat').value) params.set('category', $('flt-cat').value);
+  if ($('flt-status').value) params.set('status', $('flt-status').value);
+  try {
+    const response = await fetch(`/api/messages?${params.toString()}`);
+    if (!response.ok) throw new Error('Could not load filtered messages');
+    const data = await response.json();
+    const columns = ['Message ID', 'Source', 'Destination', 'Category', 'Status', 'Authentication', 'Retries', 'Route', 'Created tick'];
+    const rows = (data.messages || []).map(m => [m.msg_id, m.src, m.dst, m.category, m.status, m.auth_tag ? 'HMAC signed' : 'Not signed', m.retries, (m.route || []).join(' -> '), m.created_tick]);
+    const csv = [columns, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n');
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([`\uFEFF${csv}`], {type: 'text/csv;charset=utf-8'}));
+    link.download = `rescuenet-messages-tick-${state?.tick ?? 0}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (error) {
+    showActionMessage(error.message || 'CSV export failed', true);
+  }
+}
+
+async function advance(n, notify=false) {
+  if (busy) return;
+  busy = true;
+  const s = await api('/api/step', {n});
+  busy = false;
+  if (s) {
+    state = s;
+    render();
+    loadMessages();
+    if ($('node-modal').style.display === 'block' && selectedNodeId !== null) showNodeModal(selectedNodeId);
+    if (notify) showActionMessage(`Advanced the simulation to tick ${state.tick}.`);
+  }
+}
+
+function animLoop() {
+  if (state && ((topologyMode === 'mesh' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) || (state.transmissions && state.transmissions.length > 0))) drawCanvas();
+  requestAnimationFrame(animLoop);
+}
+
+window.addEventListener('resize', () => { drawCanvas(); drawChart(); });
+
+// ------------------------------------------------------------- Controls & Handlers
+$('step').onclick = () => advance(1, true);
+$('step10').onclick = () => advance(10, true);
+$('play').onclick = () => {
+  if (timer) {
+    clearInterval(timer); timer = null; $('play').innerHTML = '&#x25B6; Play'; showActionMessage(`Simulation paused at tick ${state?.tick ?? 0}.`); return;
+  }
+  $('play').innerHTML = '&#x23F8; Pause';
+  timer = setInterval(() => advance(1), +$('speed').value);
+  showActionMessage('Simulation is playing. Use Pause to stop it.');
+};
+$('speed').onchange = () => { if (timer) { $('play').click(); $('play').click(); } };
+
+$('src').oninput = () => { pinnedPath = null; updateConnectionInspector(); drawCanvas(); if (activeView === 'leaflet') updateLeafletMap(); };
+$('dst').oninput = () => { pinnedPath = null; updateConnectionInspector(); drawCanvas(); if (activeView === 'leaflet') updateLeafletMap(); };
+
+$('send').onclick = async () => {
+  const src = +$('src').value, dst = +$('dst').value, cat = $('cat').value, desc = $('desc').value;
+  const s = await api('/api/send', {src, dst, category:cat, description:desc});
+  if (s) {
+    pinnedPath = getActiveInspectionPath(); state = s; render(); loadMessages();
+    showActionMessage(`Dispatched ${cat} (${src} → ${dst}). Press Play or Step to animate the packet.`);
+  }
+};
+
+$('btn-quick-sos').onclick = async () => {
+  if (!state || state.nodes.length < 2) return;
+  const candidates = state.nodes.filter(n => n.alive && n.id !== 0 && n.role !== 'hq' && n.role !== 'mule');
+  if (!candidates.length) { showActionMessage('No active field relay is available to originate an SOS.', true); return; }
+  const src = candidates[candidates.length - 1].id;
+  $('src').value = src; $('dst').value = 0;
+  const s = await api('/api/send', {src, dst: 0, category:'SOS', description:'EMERGENCY: Immediate evacuation requested!'});
+  if (s) { pinnedPath = getActiveInspectionPath(); state = s; render(); loadMessages(); showActionMessage(`SOS sent from node ${src} to command post node 0. Advance ticks to follow delivery.`); }
+};
+
+$('btn-toggle-drone').onclick = async () => {
+  const s = await api('/api/drone', {action: 'toggle'});
+  if (s) { state = s; render(); showActionMessage(state.graph_analytics.drones ? 'Rescue drone deployed. It will carry bundles across a network partition.' : 'Rescue drone recalled.'); }
+};
+$('btn-toggle-partition').onclick = async () => {
+  const s = await api('/api/partition', {action: 'toggle'});
+  if (s) { state = s; render(); showActionMessage(state.partitioned ? 'Network partition simulated. Cross-partition messages may need the drone or reconnection.' : 'Network groups reconnected. Buffered messages can resume forwarding.'); }
+};
+$('btn-recharge-all').onclick = async () => {
+  const s = await api('/api/recharge', {amount: 100.0});
+  if (s) { state = s; render(); showActionMessage(`Recharge applied. Average node battery is now ${state.energy.avg_battery}%.`); }
+};
+$('btn-apply-proto').onclick = async () => {
+  const s = await api('/api/protocol', {protocol: $('sel-protocol').value});
+  if (s) { state = s; render(); showActionMessage(`Routing strategy applied: ${state.adaptive.active.toUpperCase()}${state.config.protocol === 'auto' ? ' (automatic)' : ''}.`); }
+};
+
+$('reset').onclick = async () => {
+  if (timer) { clearInterval(timer); timer = null; $('play').innerHTML = '&#x25B6; Play'; }
+  pinnedPath = null;
+  const s = await api('/api/reset', {
+    protocol: $('sel-protocol').value,
+    priority: $('sel-priority').value === 'true',
+    energy_aware: $('chk-energy').checked,
+    n: +$('n').value,
+    traffic_rate: +$('rate').value,
+    capacity: +$('cap').value,
+    queue_limit: +$('qlim').value,
+    mobility: +$('mob').value,
+    channel_loss: Math.max(0, Math.min(0.5, (+$('chloss').value || 0) / 100.0)),
+  });
+  if (s) {
+    state = s;
+    document.querySelectorAll('.preset-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.preset === 'connected'));
+    syncConfigInputs(); render(); loadMessages();
+    showActionMessage('Simulation reset with the values shown in Simulation Parameters. The simulator message history was cleared.');
+  }
+};
+
+// Preset Buttons
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.onclick = async () => {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    pinnedPath = null;
+    const s = await api('/api/preset', {name: btn.dataset.preset});
+    if (s) { state = s; syncConfigInputs(); render(); loadMessages(); showActionMessage(`Loaded scenario: ${btn.textContent.trim()}.`); }
+  };
+});
+
+// View Toggle
+$('btn-view-canvas').onclick = () => {
+  activeView = 'canvas';
+  $('btn-view-canvas').className = 'active'; $('btn-view-leaflet').className = '';
+  $('canvas-map').style.display = 'block'; $('leaflet-map').style.display = 'none'; $('leaflet-note').style.display = 'none';
+  drawCanvas();
+};
+$('btn-view-leaflet').onclick = () => {
+  if (!initLeafletMap()) { showActionMessage('The geographic map library is unavailable. The interactive topology canvas still works offline.', true); return; }
+  activeView = 'leaflet';
+  $('btn-view-leaflet').className = 'active'; $('btn-view-canvas').className = '';
+  $('canvas-map').style.display = 'none'; $('leaflet-map').style.display = 'block'; $('leaflet-note').style.display = 'block';
+  setTimeout(() => { if (leafletMap) { leafletMap.invalidateSize(); updateLeafletMap(); } }, 100);
+};
+
+$('topology-mode').value = topologyMode;
+$('topology-mode').onchange = () => {
+  topologyMode = $('topology-mode').value;
+  writePreference('rescuenet-topology-mode', topologyMode);
+  drawCanvas();
+};
+$('focus-problems').checked = focusProblems;
+$('focus-problems').onchange = () => {
+  focusProblems = $('focus-problems').checked;
+  writePreference('rescuenet-focus-problems', String(focusProblems));
+  drawCanvas();
+};
+$('btn-fullscreen-map').onclick = async () => {
+  const map = $('map-container');
+  try {
+    if (document.fullscreenElement === map) await document.exitFullscreen();
+    else await map.requestFullscreen();
+  } catch (_) {
+    showActionMessage('Fullscreen is unavailable in this browser view. You can still use the map at its current size.', true);
+  }
+};
+document.addEventListener('fullscreenchange', () => {
+  $('btn-fullscreen-map').textContent = document.fullscreenElement ? 'Exit full screen' : '⛶ Expand map';
+  if (leafletMap && activeView === 'leaflet') setTimeout(() => leafletMap.invalidateSize(), 80);
+  drawCanvas();
+});
+
+// Canvas Drag & Drop + Hover + Click
+function canvasCoords(ev) {
+  const c = $('canvas-map'), r = c.getBoundingClientRect();
+  return [ev.clientX - r.left, ev.clientY - r.top, c];
+}
+$('canvas-map').onpointerdown = ev => {
+  if (!state) return;
+  const [x, y, c] = canvasCoords(ev);
+  const sX = c.clientWidth / state.area, sY = c.clientHeight / state.area;
+  const hit = state.nodes.find(n => Math.hypot(n.x * sX - x, n.y * sY - y) < 16);
+  if (hit) {
+    dragNodeId = hit.id; dragMoved = false;
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    c.classList.add('dragging');
+  }
+};
+$('canvas-map').onpointermove = ev => {
+  if (!state) return;
+  const [x, y, c] = canvasCoords(ev);
+  const sX = c.clientWidth / state.area, sY = c.clientHeight / state.area;
+  if (dragNodeId !== null) {
+    dragMoved = true;
+    const nd = state.nodes.find(n => n.id === dragNodeId);
+    if (nd) {
+      nd.x = Math.max(0, Math.min(state.area, +(x / sX).toFixed(1)));
+      nd.y = Math.max(0, Math.min(state.area, +(y / sY).toFixed(1)));
+      drawCanvas();
+    }
+    return;
+  }
+  const hit = state.nodes.find(n => Math.hypot(n.x * sX - x, n.y * sY - y) < 16);
+  const tip = $('canvas-tooltip');
+  if (hit) {
+    hoveredNodeId = hit.id;
+    const role = hit.role === 'mule' ? 'Rescue Drone' : hit.is_rescue ? 'Rescue HQ' : 'Relay';
+    tip.innerHTML = `<strong>Node ${hit.id}</strong> (${role})<br>Batt: ${hit.battery}% | Q: ${hit.queue} | DTN: ${hit.dtn_queue}${hit.articulation ? '<br><span style="color:#f39c12">Critical Bridge Node</span>' : ''}`;
+    tip.style.left = Math.min(c.clientWidth - 150, ev.offsetX + 14) + 'px';
+    tip.style.top = Math.max(8, ev.offsetY - 14) + 'px';
+    tip.style.display = 'block';
+    drawCanvas();
+  } else {
+    if (hoveredNodeId !== null) { hoveredNodeId = null; drawCanvas(); }
+    tip.style.display = 'none';
+  }
+};
+window.addEventListener('pointerup', async () => {
+  if (dragNodeId === null) return;
+  const nid = dragNodeId, moved = dragMoved;
+  dragNodeId = null; dragMoved = false;
+  $('canvas-map').classList.remove('dragging');
+  if (moved && state) {
+    const nd = state.nodes.find(n => n.id === nid);
+    if (nd) {
+      const s = await api('/api/node/move', {id: nid, x: nd.x, y: nd.y});
+      if (s) { state = s; render(); }
+    }
+  } else {
+    showNodeModal(nid);
+  }
+});
+
+// Node Modal Buttons
+$('modal-close').onclick = () => { $('node-modal').style.display = 'none'; selectedNodeId = null; drawCanvas(); };
+$('modal-btn-src').onclick = () => { if (selectedNodeId !== null) { $('src').value = selectedNodeId; pinnedPath = null; updateConnectionInspector(); drawCanvas(); showActionMessage(`Node ${selectedNodeId} selected as the message source.`); } };
+$('modal-btn-dst').onclick = () => { if (selectedNodeId !== null) { $('dst').value = selectedNodeId; pinnedPath = null; updateConnectionInspector(); drawCanvas(); showActionMessage(`Node ${selectedNodeId} selected as the message destination.`); } };
+$('modal-btn-sos').onclick = async () => {
+  if (selectedNodeId === null || selectedNodeId === 0) { showActionMessage('Choose a field or relay node to originate an SOS.', true); return; }
+  $('src').value = selectedNodeId; $('dst').value = 0;
+  const s = await api('/api/send', {src: selectedNodeId, dst: 0, category:'SOS', description:`Verified SOS from Node ${selectedNodeId}`});
+  if (s) { state = s; render(); loadMessages(); showActionMessage(`SOS sent from node ${selectedNodeId} to command post node 0.`); }
+};
+$('modal-btn-toggle').onclick = async () => {
+  if (selectedNodeId === null || !state) return;
+  const node = state.nodes.find(n => n.id === selectedNodeId);
+  if (!node) return;
+  const s = await api('/api/node', {id: selectedNodeId, action: node.alive ? 'kill' : 'revive'});
+  if (s) { state = s; render(); showNodeModal(selectedNodeId); const updated = state.nodes.find(item => item.id === selectedNodeId); showActionMessage(`Node ${selectedNodeId} ${updated?.alive ? 'revived' : 'failed'}.`); }
+};
+$('modal-btn-recharge').onclick = async () => {
+  if (selectedNodeId === null) return;
+  const s = await api('/api/recharge', {id: selectedNodeId, amount: 100.0});
+  if (s) { state = s; render(); showNodeModal(selectedNodeId); showActionMessage(`Node ${selectedNodeId} recharged to ${state.nodes.find(n => n.id === selectedNodeId)?.battery ?? 'updated'}%.`); }
+};
+
+// Export & Benchmark Modals
+$('btn-export').onclick = () => { window.location.href = '/api/export'; };
+$('btn-export-csv').onclick = exportFilteredMessagesCsv;
+$('btn-benchmarks').onclick = async () => {
+  $('bench-modal').style.display = 'flex';
+  const res = await api('/api/benchmarks');
+  if (!res) return;
+  $('bench-tbody').innerHTML = (res.rows || []).map(r => `<tr>
+    <td><strong>${r.scenario}</strong></td><td>${r.protocol}</td><td>${r.priority}</td>
+    <td>${r.pdr}%</td><td>${r.pdr_SOS}%</td><td>${r.overhead}</td>
+    <td>${r.avg_delay}</td><td>${r.network_lifetime}</td><td>${r.depleted_nodes}</td>
+  </tr>`).join('') || '<tr><td colspan="9" style="text-align:center">Run run_scenarios.py to generate benchmarks</td></tr>';
+  $('bench-charts').innerHTML = (res.charts || []).map(ch => `<img src="/results/${ch}" alt="${ch}">`).join('');
+};
+$('bench-close').onclick = () => { $('bench-modal').style.display = 'none'; };
+
+$('flt-cat').onchange = loadMessages;
+$('flt-status').onchange = loadMessages;
+
+requestAnimationFrame(animLoop);
+api('/api/state').then(s => {
+  if (s) { state = s; syncConfigInputs(); render(); loadMessages(); }
+});
+</script>
+</body>
+</html>

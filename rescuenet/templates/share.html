@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>RescueNet | Optional phone location sharing</title>
+  <style>
+    :root{color-scheme:dark;--bg:#09111b;--panel:#111c29;--line:#2b4055;--text:#edf4fb;--muted:#a4b6c8;--blue:#56a4ff;--green:#54d69a;--amber:#ffd085;--red:#ff9090}
+    *{box-sizing:border-box}body{margin:0;padding:18px;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+    main{width:min(620px,100%);margin:5vh auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 16px 48px #0005}
+    h1{margin:0;font-size:21px}h2{font-size:15px;margin:0 0 8px}.muted{color:var(--muted);font-size:13px}.notice{border:1px solid #876328;background:#302510;color:#ffe1a9;border-radius:9px;padding:12px;margin:16px 0}
+    .privacy{border-left:3px solid var(--blue);padding:3px 0 3px 12px;margin:16px 0;font-size:13px}.field{display:flex;flex-direction:column;gap:5px;margin:12px 0}.field label{font-size:12px;color:#d3dfeb;font-weight:700}
+    input{width:100%;padding:10px;background:#0b1520;border:1px solid #40576d;border-radius:7px;color:var(--text);font:inherit}input:focus{outline:2px solid #56a4ff77;border-color:var(--blue)}
+    .consent{display:flex;gap:10px;align-items:flex-start;margin:14px 0;padding:10px;background:#0c1723;border-radius:8px;font-size:13px}.consent input{width:18px;height:18px;margin:2px 0;flex:none}
+    button{border:1px solid #398de5;border-radius:8px;padding:10px 14px;background:#1769c2;color:#fff;font:inherit;font-weight:750;cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}.stop{border-color:#9b464e;background:#54252c}.actions{display:flex;gap:8px;flex-wrap:wrap}.status{margin-top:13px;padding:10px;border-radius:7px;background:#0a141e;color:var(--muted);font-size:13px}.status.live{color:#bdf6d5;border:1px solid #357656}.status.error{color:#ffd4d7;border:1px solid #87434a}.coords{font-variant-numeric:tabular-nums;font-weight:700;color:#dcecff}
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RescueNet phone location sharing</h1>
+    {% if not session %}
+      <div class="notice">This invite is invalid, has expired, or has been stopped. Ask the coordinator for a new link.</div>
+    {% else %}
+      <p class="muted">Invite {{ session.id }} · expires {{ session.expires_at }} UTC</p>
+      <div class="notice"><strong>Sharing is optional.</strong> Your phone will send its latest GPS location to the coordinator to support field coordination while this page is open and visible. This page does not run in the background.</div>
+      <div class="privacy">
+        The coordinator will see the callsign you enter, your latest coordinates, location accuracy, update time, and any assistance status you choose. The server keeps only your latest point, not a route history. Tapping <strong>Stop sharing</strong> revokes this link and immediately deletes the saved point and assistance status. The link also expires automatically; callsign and invite metadata are purged within 30 days.
+      </div>
+      <div class="field"><label for="callsign">Team callsign or short label</label><input id="callsign" maxlength="60" autocomplete="off" placeholder="Example: Team North 2" required></div>
+      <label class="consent"><input id="consent" type="checkbox"><span>I agree to share this phone’s location with the RescueNet coordinator for field coordination until I stop sharing or this invite expires. I can decline and close this page.</span></label>
+      <div class="actions"><button id="start">Start sharing</button><button id="stop" class="stop" disabled>Stop sharing</button></div>
+      <div id="status" class="status" role="status" aria-live="polite">No location is being shared.</div>
+      <div class="field"><label for="mobility-status">Your current situation (optional)</label><select id="mobility-status" disabled><option value="unknown">Choose if you want to check in</option><option value="need_rescue">I need rescue / cannot evacuate</option><option value="can_evacuate">I can evacuate</option><option value="safe">I am safe</option></select></div>
+      <div class="notice" style="margin-top:16px"><label><input id="message-consent" type="checkbox" disabled> I also agree to receive simulated coordinator messages on this phone while this page is open.</label></div>
+      <div id="message-inbox" class="privacy" aria-live="polite">Message inbox is off. Start sharing, then enable message reception if you want to receive alerts here.</div>
+    {% endif %}
+  </main>
+  {% if session %}
+  <script>
+    const token = {{ token|tojson }};
+    const statusBox = document.getElementById('status');
+    let timer = null, sharing = false, stopped = false, inboxTimer = null, shownMessages = new Set();
+    const endpoint = '/api/field/share/location';
+    history.replaceState(null, '', '/share');
+    function show(message, kind='') { statusBox.textContent = message; statusBox.className = `status ${kind}`; }
+    async function pollInbox() {
+      try {
+        const response = await fetch(`/api/field/share/inbox?token=${encodeURIComponent(token)}`, {cache:'no-store'});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Inbox unavailable');
+        const inbox = document.getElementById('message-inbox');
+        if (!shownMessages.size) inbox.textContent = data.messages?.length ? '' : 'No coordinator messages received.';
+        for (const message of data.messages || []) {
+          if (shownMessages.has(message.id)) continue;
+          shownMessages.add(message.id);
+          const item = document.createElement('div');
+          item.className = 'notice';
+          const title = document.createElement('strong'); title.textContent = `${message.kind.toUpperCase()} · ${message.id}`;
+          const body = document.createElement('p'); body.textContent = message.text;
+          const detail = document.createElement('small'); detail.textContent = `Received ${new Date(message.received_at).toLocaleString()} via ${message.relay}`;
+          item.append(title, body, detail);
+          if (message.map_url && message.map_url.startsWith('https://www.openstreetmap.org/directions?')) {
+            const mapLink=document.createElement('a'); mapLink.href=message.map_url; mapLink.target='_blank'; mapLink.rel='noopener noreferrer';
+            mapLink.textContent='Open relocation map (confirm route locally)'; mapLink.style.display='block'; mapLink.style.marginTop='8px'; item.append(mapLink);
+          }
+          inbox.append(item);
+        }
+      } catch (error) { document.getElementById('message-inbox').textContent = error.message; }
+    }
+    document.getElementById('message-consent').addEventListener('change', async event => {
+      try {
+        const response = await fetch('/api/field/share/inbox/consent', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,enabled:event.target.checked})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not update inbox consent');
+        if (data.messages_enabled) { pollInbox(); inboxTimer = setInterval(pollInbox, 4000); }
+        else { clearInterval(inboxTimer); inboxTimer = null; document.getElementById('message-inbox').textContent = 'Message inbox is off.'; }
+      } catch (error) { event.target.checked = false; show(error.message, 'error'); }
+    });
+    document.getElementById('mobility-status').addEventListener('change', async event => {
+      try {
+        const response = await fetch('/api/field/share/status', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,status:event.target.value})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not update your status');
+        show(`Status shared with coordinator: ${event.target.selectedOptions[0].text}.`, 'live');
+      } catch (error) { show(error.message, 'error'); event.target.value='unknown'; }
+    });
+    function coordsText(p) { return `${p.coords.latitude.toFixed(5)}, ${p.coords.longitude.toFixed(5)} · ±${Math.round(p.coords.accuracy)} m`; }
+    async function postLocation(position, action) {
+      const payload = {token,action,latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy};
+      if (action === 'start') { payload.consent = true; payload.label = document.getElementById('callsign').value.trim(); }
+      const response = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),cache:'no-store'});
+      const data = await response.json().catch(()=>({}));
+      if (!response.ok) throw new Error(data.error || `Could not share location (${response.status})`);
+      return data;
+    }
+    function getAndSend(action='update') {
+      if (!navigator.geolocation) { show('This browser does not provide device location. You can close this page without sharing.', 'error'); return; }
+      navigator.geolocation.getCurrentPosition(async position => {
+        if (document.visibilityState !== 'visible' || stopped) {
+          show(action === 'start' ? 'Page became hidden before sharing started. Return and tap Start sharing.' : 'Location sharing is paused while this page is hidden. Return to resume.', '');
+          return;
+        }
+        try {
+          const data = await postLocation(position, action);
+          sharing = true; document.getElementById('start').disabled = true; document.getElementById('stop').disabled = false;
+          document.getElementById('message-consent').disabled = false;
+          document.getElementById('mobility-status').disabled = false;
+          document.getElementById('callsign').disabled = true; document.getElementById('consent').disabled = true;
+          show(`Sharing is active while this page stays open. Latest sent: ${coordsText(position)}. Received ${new Date(data.recorded_at).toLocaleTimeString()}.`, 'live');
+          if (!timer) timer = setInterval(() => { if (document.visibilityState === 'visible') getAndSend('update'); }, 15000);
+        } catch (error) {
+          show(error.message, 'error');
+          if (error.message.includes('expired') || error.message.includes('stopped')) {
+            stopped = true; sharing = false; clearInterval(timer); timer = null;
+            document.getElementById('start').disabled = true; document.getElementById('stop').disabled = true;
+          }
+        }
+      }, error => {
+        const message = error.code === 1 ? 'Location permission was declined. Nothing was shared.' : 'Could not get a GPS fix. No location was shared; you may retry.';
+        show(message, 'error');
+      }, {enableHighAccuracy:true,timeout:20000,maximumAge:5000});
+    }
+    document.getElementById('start').addEventListener('click', () => {
+      if (!document.getElementById('consent').checked) { show('Please choose whether to consent. No location is sent without your agreement.', 'error'); return; }
+      if (!document.getElementById('callsign').value.trim()) { show('Enter a short callsign for the coordinator to identify this phone.', 'error'); return; }
+      if (!window.isSecureContext) { show('Phone location requires HTTPS. This link is not being shared over a secure connection.', 'error'); return; }
+      show('Waiting for the phone’s location permission and GPS fix…'); getAndSend('start');
+    });
+    document.getElementById('stop').addEventListener('click', async () => {
+      stopped = true; sharing = false; clearInterval(timer); timer = null;
+      try {
+        const response = await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,action:'stop'}),cache:'no-store'});
+        if (!response.ok) throw new Error('Could not reach the coordinator. The invite will expire automatically.');
+        show('Sharing stopped. The invite is revoked and the saved coordinate was deleted. Ask the coordinator for a new invite if you want to share again.');
+      } catch (error) { show(error.message, 'error'); }
+      document.getElementById('stop').disabled = true;
+      document.getElementById('message-consent').disabled = true;
+      document.getElementById('mobility-status').disabled = true;
+      clearInterval(inboxTimer); inboxTimer = null;
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!sharing || stopped) return;
+      if (document.visibilityState === 'hidden') show('Sharing is paused while this page is hidden. Return to this page to send another update.');
+      else getAndSend('update');
+    });
+    window.addEventListener('pagehide', () => {
+      if (sharing && !stopped && navigator.sendBeacon) {
+        navigator.sendBeacon(endpoint,new Blob([JSON.stringify({token,action:'stop'})],{type:'application/json'}));
+      }
+      clearInterval(timer);
+    });
+  </script>
+  {% endif %}
+</body>
+</html>

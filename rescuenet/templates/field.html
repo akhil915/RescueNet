@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RescueNet | Field Operations Board</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    :root{color-scheme:dark;--bg:#09111b;--panel:#111c29;--panel2:#162433;--line:#27394c;--text:#edf4fb;--muted:#9dafc1;--blue:#56a4ff;--red:#ff6565;--amber:#ffbd59;--green:#54d69a;--purple:#c194ff}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+    a{color:#8dc3ff} button,input,select,textarea{font:inherit;color:inherit} button{cursor:pointer}
+    .topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px max(16px,calc((100vw - 1480px)/2));border-bottom:1px solid var(--line);background:#0d1722}
+    .brand{font-weight:800;font-size:18px;letter-spacing:.01em}.brand small{display:block;color:var(--muted);font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase}
+    .local-tag{padding:4px 9px;border:1px solid #4c6a38;border-radius:20px;background:#18291c;color:#b5f1c7;font-size:11px;font-weight:700}
+    .top-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .shell{max-width:1480px;margin:auto;padding:18px 20px 40px}
+    .notice{padding:12px 15px;border:1px solid #805b28;border-radius:9px;background:#2b2113;color:#ffe0a7;margin-bottom:16px}
+    .notice strong{color:#fff0cf}.notice p{margin:3px 0 0;font-size:12px}
+    .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+    .stat,.panel{background:var(--panel);border:1px solid var(--line);border-radius:11px}
+    .stat{padding:12px 15px}.stat-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}.stat-value{font-size:23px;font-weight:800;font-variant-numeric:tabular-nums}
+    .workspace{display:grid;grid-template-columns:minmax(320px,.8fr) minmax(0,1.5fr);gap:14px;margin-bottom:14px;align-items:stretch}
+    .panel{padding:15px;min-width:0}.panel-title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}.panel-title h2{font-size:14px;margin:0}.hint{font-size:11px;color:var(--muted)}
+    .form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.field{display:flex;flex-direction:column;gap:4px;min-width:0}.field.full{grid-column:1/-1}.field label,.field-label{font-size:11px;color:#b8c8d8;font-weight:650}
+    input,select,textarea{width:100%;background:#0b1520;border:1px solid #34495f;border-radius:7px;padding:8px 9px;outline:none}
+    input:focus,select:focus,textarea:focus{border-color:var(--blue);box-shadow:0 0 0 2px #56a4ff28}textarea{min-height:74px;resize:vertical}input::placeholder,textarea::placeholder{color:#72869b}
+    .coord-row{display:grid;grid-template-columns:1fr 1fr;gap:8px}.form-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+    .btn{border:1px solid #3d556d;border-radius:7px;background:#1b2c3d;padding:8px 11px;font-weight:700}.btn:hover{background:#263d53}.btn.primary{background:#1769c2;border-color:#398de5;color:white}.btn.primary:hover{background:#237bd5}.btn.small{padding:5px 8px;font-size:11px}.btn.danger{border-color:#85464b;background:#47242a;color:#ffd5d5}
+    .map-panel{display:flex;flex-direction:column}.map-panel .panel-title{margin-bottom:9px}#field-map{height:100%;min-height:390px;border:1px solid #34495f;border-radius:8px;background:#0b1520;z-index:1}.map-status{position:absolute;z-index:1200;top:12px;left:50%;transform:translateX(-50%);width:min(440px,calc(100% - 36px));padding:10px 13px;border:1px solid #526a82;border-radius:9px;background:#0b1520eF;color:#dce9f6;text-align:center;box-shadow:0 8px 30px #0007;pointer-events:none}.incident-cluster{display:grid!important;place-items:center;border:2px solid #fff!important;border-radius:50%;background:transparent!important}.incident-cluster span{display:grid;place-items:center;width:30px;height:30px;border:2px solid #fff;border-radius:50%;color:#07111b;font-size:12px;font-weight:900;box-shadow:0 2px 8px #0008}.map-report-link{display:block;width:100%;margin-top:6px;padding:6px;text-align:left;background:#152638;border:1px solid #304b63;border-radius:5px;color:#eaf4ff}.map-report-link:hover{background:#203951}.map-empty{display:none;padding:8px;color:var(--muted);font-size:12px}
+    .filterbar{display:flex;gap:8px;align-items:end;flex-wrap:wrap;margin-bottom:11px}.filterbar .field{min-width:130px;flex:1}.filterbar .field.search{min-width:200px;flex:2}
+    .board{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr);gap:14px;align-items:start}
+    .incident-list{display:flex;flex-direction:column;gap:8px;max-height:730px;overflow:auto;padding-right:2px}
+    .incident{border:1px solid #2b3e52;border-left:4px solid var(--blue);border-radius:8px;background:#0c1723;padding:10px 11px;cursor:pointer}
+    .incident:hover,.incident.selected{background:#142437;border-color:#4d7296}.incident.p1{border-left-color:var(--red)}.incident.p2{border-left-color:var(--amber)}.incident.p3{border-left-color:var(--blue)}.incident.p4{border-left-color:#8c9aad}
+    .incident-head{display:flex;justify-content:space-between;gap:8px;align-items:center}.incident-id{font-weight:800;font-size:12px}.badges{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+    .badge{font-size:10px;font-weight:800;border-radius:12px;padding:2px 7px;background:#25364a;color:#d6e4f2;text-transform:uppercase}.badge.p1{background:#702d34;color:#ffd5d5}.badge.p2{background:#634618;color:#ffe4b3}.badge.p3{background:#173e65;color:#c3e1ff}.badge.p4{background:#303b48;color:#d5dee8}
+    .incident-summary{margin:6px 0;color:#e1eaf3}.incident-meta{display:flex;gap:8px 14px;flex-wrap:wrap;color:var(--muted);font-size:11px}
+    .empty{padding:22px;text-align:center;color:var(--muted);border:1px dashed #3b4d60;border-radius:8px}
+    .detail-empty{min-height:170px;display:grid;place-items:center;text-align:center;color:var(--muted)}.detail-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+    .timeline{margin:12px 0 0;padding:0;list-style:none;max-height:240px;overflow:auto}.timeline li{padding:8px 0;border-bottom:1px solid #243447}.timeline strong{font-size:11px}.timeline p{margin:3px 0 0;color:#d4e0ec;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}.timeline time{display:block;color:var(--muted);font-size:10px}
+    .mesh-panel{margin-top:14px;padding:11px;border:1px solid #31516b;border-radius:8px;background:#0b1723}.mesh-panel h3{font-size:13px;margin:0}.mesh-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin-top:10px}.mesh-dispatch-list{display:grid;gap:7px;margin-top:10px}.mesh-dispatch{padding:8px;border:1px solid #293d51;border-radius:7px;background:#101e2b;font-size:11px}.mesh-dispatch p{margin:3px 0;color:#cbd9e7;overflow-wrap:anywhere}.mesh-status{font-weight:800;color:var(--blue)}.mesh-status.delivered{color:var(--green)}.mesh-status.failed,.mesh-status.expired{color:var(--red)}
+    .units{margin-top:14px}.unit-form{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}.unit-form button{grid-column:1/-1}
+    .unit-list{display:flex;flex-direction:column;gap:6px}.unit{display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #293a4c;background:#0c1723;border-radius:7px;padding:8px}.unit strong{font-size:12px}.unit small{display:block;color:var(--muted);font-size:10px}.unit-state{font-size:10px;color:var(--green);text-transform:uppercase;font-weight:800}.unit-state.assigned{color:var(--amber)}.unit-state.off_duty{color:#8b98a7}
+    .footnote{color:var(--muted);font-size:11px;margin-top:10px}.toast{position:fixed;right:18px;bottom:18px;z-index:5000;max-width:min(440px,calc(100vw - 36px));padding:10px 14px;border:1px solid #477858;border-radius:9px;background:#12251b;color:#c7f3d5;box-shadow:0 12px 30px #0008;display:none}.toast.error{border-color:#944d54;background:#311c21;color:#ffd9dc}
+    .share-box{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.invite-row{display:flex;gap:7px;margin-top:7px}.invite-row input{min-width:0}.share-list{display:flex;flex-direction:column;gap:7px;margin-top:10px}.share-item{border:1px solid #2b4055;background:#0c1723;border-radius:7px;padding:8px;font-size:11px}.share-item-head{display:flex;justify-content:space-between;align-items:center;gap:7px}.share-state{font-weight:800;text-transform:uppercase;color:var(--green)}.share-state.stale{color:var(--amber)}.share-state.expired,.share-state.revoked{color:#9aa8b7}.share-item p{margin:4px 0;color:#d3e0ec;overflow-wrap:anywhere}
+    .network-panel{margin:0 0 14px}.network-alert{padding:10px 12px;border:1px solid #85464b;border-radius:8px;background:#321c22;color:#ffd9dc;margin-bottom:11px;font-weight:750}.network-alert.ok{border-color:#315b48;background:#12251b;color:#c7f3d5}.network-admin-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:end;margin:10px 0}.network-grid{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}.network-list,.network-links{display:grid;gap:6px;max-height:280px;overflow:auto}.network-node,.network-link{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid #293a4c;border-radius:7px;background:#0c1723;font-size:11px}.network-node strong,.network-link strong{font-size:11px}.node-state{font-size:10px;font-weight:850;text-transform:uppercase;color:var(--green)}.node-state.down{color:var(--red)}.network-links .empty,.network-list .empty{padding:10px}.network-help{margin:0 0 6px;color:var(--muted);font-size:11px}
+    .hazard-panel{margin:0 0 14px}.hazard-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}.hazard-count{padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:#0c1723}.hazard-count strong{display:block;font-size:18px}.hazard-count span{font-size:10px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.hazard-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:310px;overflow:auto}.hazard-site{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;border:1px solid #293a4c;border-radius:8px;background:#0c1723;padding:9px}.hazard-site button{border:0;background:transparent;color:var(--text);padding:0;text-align:left;cursor:pointer;font:inherit}.hazard-site strong{display:block}.hazard-site small{display:block;color:var(--muted);margin-top:3px}.risk-badge{white-space:nowrap;border-radius:20px;padding:3px 7px;font-size:10px;font-weight:850;background:#202a35;color:#c2d2e0}.risk-badge.critical{background:#4a1e26;color:#ffadb5}.risk-badge.high{background:#492c18;color:#ffd097}.risk-badge.moderate{background:#4b4118;color:#fff0a1}.risk-badge.low{background:#173c2d;color:#a7f1c7}.hazard-note{border-left:3px solid #e5ad47;padding:8px 10px;background:#241d10;color:#f8dcaa;font-size:11px;margin:8px 0}.hazard-alerts{display:grid;gap:6px;margin-top:9px}.hazard-alert{padding:7px 9px;background:#0c1723;border-radius:7px;border-left:3px solid #ff6565;font-size:11px}.hazard-alert p{margin:3px 0;color:#c0cfde}
+    @media(max-width:1000px){.workspace{grid-template-columns:minmax(0,1fr)}#field-map{height:420px}.board{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:760px){.hazard-list{grid-template-columns:1fr}.hazard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:620px){.network-grid,.network-admin-form{grid-template-columns:1fr}.network-admin-form button{width:100%}}
+    @media(max-width:620px){.shell{padding:12px 10px 30px}.topbar{padding:11px 12px}.top-actions{margin-left:0}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:10px}.stat-value{font-size:20px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.panel{padding:12px}.filterbar .field,.filterbar .field.search{min-width:calc(50% - 8px)}#field-map{min-height:340px;height:48vh}.incident-head{align-items:flex-start}.detail-fields{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">RescueNet <small>Field operations board</small></div>
+    <span class="local-tag">LOCAL COORDINATION TOOL</span>
+    <div class="top-actions">
+      <a class="btn small" href="/api/field/export.csv">Export incidents CSV</a>
+      <a class="btn small" href="/api/field/activity.csv">Export activity log</a>
+      <a class="btn small" href="/simulator">Network simulator</a>
+      <a class="btn small" href="/hierarchy">National response map</a>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="notice" role="note">
+      <strong>This board does not contact emergency services and does not verify reports.</strong>
+      <p>For immediate danger, contact your local emergency service first and follow your organization’s incident plan. This is a local, single-operator coordination aid. Do not enter names, phone numbers, or sensitive medical details.</p>
+    </section>
+    <section class="stats" aria-label="Current field summary">
+      <div class="stat"><div class="stat-label">Open reports</div><div class="stat-value" id="summary-open">—</div></div>
+      <div class="stat"><div class="stat-label">Priority 1</div><div class="stat-value" id="summary-p1" style="color:var(--red)">—</div></div>
+      <div class="stat"><div class="stat-label">Located reports</div><div class="stat-value" id="summary-located">—</div></div>
+      <div class="stat"><div class="stat-label">Available units</div><div class="stat-value" id="summary-units">—</div></div>
+    </section>
+
+    <section class="workspace">
+      <div class="panel">
+        <div class="panel-title"><div><h2>Record a field report</h2><div class="hint">Reports start as unverified and are stored on this computer.</div></div></div>
+        <form id="report-form">
+          <div class="form-grid">
+            <div class="field"><label for="report-category">Incident type</label><select id="report-category" required>
+              <option value="medical">Medical</option><option value="trapped person">Trapped person</option><option value="rescue request">Rescue / evacuation</option><option value="fire">Fire</option><option value="flood">Flood</option><option value="infrastructure">Infrastructure</option><option value="food and water">Food and water</option><option value="shelter">Shelter</option><option value="other">Other</option>
+            </select></div>
+            <div class="field"><label for="report-priority">Priority</label><select id="report-priority" required><option value="1">P1 · Immediate threat</option><option value="2" selected>P2 · Urgent</option><option value="3">P3 · Routine</option><option value="4">P4 · Information</option></select></div>
+            <div class="field full"><label for="report-description">What is needed?</label><textarea id="report-description" maxlength="1200" required placeholder="Briefly describe the situation and requested help. Do not include identifying medical details."></textarea></div>
+            <div class="field full"><label for="report-location">Location description</label><input id="report-location" maxlength="240" required placeholder="Landmark, road, shelter, or nearest intersection"></div>
+            <div class="field full">
+              <div class="form-foot" style="margin:0"><span class="field-label">Coordinates (optional)</span><button class="btn small" id="use-location" type="button">Use this device’s location</button></div>
+              <div class="coord-row"><input id="report-lat" type="number" step="any" min="-90" max="90" placeholder="Latitude"><input id="report-lon" type="number" step="any" min="-180" max="180" placeholder="Longitude"></div>
+              <input id="location-source" type="hidden" value="reported">
+            </div>
+            <div class="field"><label for="report-people">People affected (estimate)</label><input id="report-people" type="number" min="0" max="100000" value="1"></div>
+            <div class="field"><label for="report-reporter">Reporter callsign / role (optional)</label><input id="report-reporter" maxlength="80" placeholder="e.g. Team North"></div>
+            <div class="field full"><label for="report-hazards">Known hazards (optional)</label><input id="report-hazards" maxlength="500" placeholder="e.g. unstable wall, downed power line"></div>
+          </div>
+          <div class="form-foot"><span class="hint">A landmark is enough when coordinates are unavailable.</span><button class="btn primary" type="submit">Save field report</button></div>
+        </form>
+      </div>
+      <div class="panel map-panel">
+        <div class="panel-title"><div><h2>Incident map</h2><div class="hint">Pins use coordinates supplied with each report; unlocated reports remain in the queue.</div></div><button class="btn small" id="refresh">Refresh</button></div>
+        <div id="field-map" aria-label="Map of located reports and opt-in phones"><div id="map-status" class="map-status" role="status" aria-live="polite">Loading map…</div></div>
+        <div class="hint" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:7px"><span style="color:#ff6565">● P1</span><span style="color:#ffbd59">● P2</span><span style="color:#56a4ff">● P3</span><span style="color:#19c9c2">● Opt-in phone</span><span style="color:#a8b6c4">● Stale phone update</span></div>
+        <div class="map-empty" id="map-fallback">The map library or map tiles are unavailable. Use the incident list and coordinate links below.</div>
+        <div class="hint" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:7px"><span style="color:#ff6565">â— Critical assessment</span><span style="color:#ff9e45">â— High assessment</span><span style="color:#ffd85a">â— Moderate assessment</span><span style="color:#65d99a">â— Low assessment</span></div>
+        <div class="footnote">Hazard pins are assessed settlement points, not verified danger-zone boundaries. Confirm official warnings and route safety independently.</div>
+      </div>
+    </section>
+
+    <section class="panel hazard-panel" aria-labelledby="hazard-feed-title">
+      <div class="panel-title"><div><h2 id="hazard-feed-title">Multi-Hazard risk feed</h2><div class="hint" id="hazard-source">Connecting to the Multi-Hazard APIâ€¦</div></div><button class="btn small" id="hazard-refresh" type="button">Refresh hazard feed</button></div>
+      <div class="hazard-note" id="hazard-note">Hazard assessments are decision-support information. They are not official warnings or verified evacuation zones.</div>
+      <div class="hazard-grid" aria-label="Assessment counts">
+        <div class="hazard-count"><strong id="hazard-critical">â€”</strong><span>Critical</span></div><div class="hazard-count"><strong id="hazard-high">â€”</strong><span>High</span></div><div class="hazard-count"><strong id="hazard-moderate">â€”</strong><span>Moderate</span></div><div class="hazard-count"><strong id="hazard-low">â€”</strong><span>Low / unknown</span></div>
+      </div>
+      <div class="hazard-list" id="hazard-sites"><div class="empty">Loading assessed sitesâ€¦</div></div>
+      <div class="hazard-alerts" id="hazard-alerts"></div>
+      <div class="hazard-alerts" id="hazard-simulations"></div>
+    </section>
+
+    <section class="panel network-panel" aria-labelledby="network-admin-title">
+      <div class="panel-title"><div><h2 id="network-admin-title">Administrator network control</h2><div class="hint">Manage links in the live mesh simulator and monitor node health.</div></div><button class="btn small" id="network-refresh" type="button">Refresh network</button></div>
+      <div id="network-alert" class="network-alert ok" role="alert" aria-live="assertive">Loading network health…</div>
+      <form id="network-link-form" class="network-admin-form">
+        <div class="field"><label for="network-source">First node</label><select id="network-source" required></select></div>
+        <div class="field"><label for="network-target">Second node</label><select id="network-target" required></select></div>
+        <button class="btn primary" type="submit">Connect nodes</button>
+      </form>
+      <div class="network-grid">
+        <div><p class="network-help" id="network-summary">Loading simulator status…</p><div class="network-list" id="network-node-list"><div class="empty">Loading nodes…</div></div></div>
+        <div><p class="network-help">Operator-added connections</p><div class="network-links" id="network-link-list"><div class="empty">Loading links…</div></div></div>
+      </div>
+      <div class="footnote">This controls the local simulation only. An offline-node alert appears here and is recorded in the simulator event log; it does not send SMS or contact emergency services.</div>
+    </section>
+
+    <section class="board">
+      <div class="panel">
+        <div class="panel-title"><div><h2>Incident queue</h2><div class="hint">Priority sorted; selecting a report opens its status, assignment, and activity history.</div></div><span class="hint" id="queue-count"></span></div>
+        <div class="filterbar">
+          <div class="field search"><label for="filter-query">Search</label><input id="filter-query" placeholder="ID, landmark, or report text"></div>
+          <div class="field"><label for="filter-status">Status</label><select id="filter-status"><option value="open">Open</option><option value="all">All</option><option value="reported">Reported</option><option value="triaged">Triaged</option><option value="assigned">Assigned</option><option value="on_scene">On scene</option><option value="resolved">Resolved</option><option value="duplicate">Duplicate</option><option value="closed">Closed</option></select></div>
+          <div class="field"><label for="filter-priority">Priority</label><select id="filter-priority"><option value="">All</option><option value="1">P1</option><option value="2">P2</option><option value="3">P3</option><option value="4">P4</option></select></div>
+          <div class="field"><label for="filter-category">Type</label><select id="filter-category"><option value="">All types</option><option value="medical">Medical</option><option value="trapped person">Trapped</option><option value="rescue request">Rescue</option><option value="fire">Fire</option><option value="flood">Flood</option><option value="infrastructure">Infrastructure</option><option value="food and water">Food / water</option><option value="shelter">Shelter</option><option value="other">Other</option></select></div>
+        </div>
+        <div class="incident-list" id="incident-list"><div class="empty">Loading local reports…</div></div>
+      </div>
+      <aside>
+        <section class="panel" id="detail-panel">
+          <div class="panel-title"><div><h2>Report details</h2><div class="hint">Choose an incident from the queue.</div></div></div>
+          <div class="detail-empty">Incident updates are recorded in an activity log.</div>
+        </section>
+        <section class="panel units">
+          <div class="panel-title"><div><h2>Responder units</h2><div class="hint">Track local teams and their availability.</div></div></div>
+          <form id="unit-form" class="unit-form">
+            <input id="unit-callsign" maxlength="60" required placeholder="Unit callsign / name" aria-label="Unit callsign or name">
+            <input id="unit-team" maxlength="100" placeholder="Team / organization" aria-label="Team or organization">
+            <input id="unit-capabilities" maxlength="240" placeholder="Capabilities (optional)" aria-label="Capabilities">
+            <button class="btn" type="submit">Add unit</button>
+          </form>
+          <div id="unit-list" class="unit-list"><div class="empty">No units recorded yet.</div></div>
+          <div class="footnote">A unit assignment is a local record only. Confirm any deployment through your authorized radio or phone procedure.</div>
+        </section>
+        <section class="panel units">
+          <div class="panel-title"><div><h2>Opt-in phone locations</h2><div class="hint">Participants choose a callsign, grant GPS permission, and can stop at any time.</div></div></div>
+          <div class="notice" style="margin:0 0 9px;padding:9px;font-size:11px">Phone sharing works only when this service is reachable at an HTTPS address. The link is a private bearer invite; share it only with the intended participant.</div>
+          <form id="share-form">
+            <div class="field"><label for="share-origin">HTTPS address phones can reach</label>
+              {% if share_public_url %}<input id="share-origin" type="url" value="{{ share_public_url }}" readonly>
+              {% else %}<input id="share-origin" type="url" placeholder="Set RESCUENET_PUBLIC_URL to your HTTPS address" readonly>{% endif %}
+            </div>
+            <div class="field"><label for="share-hours">Invite lifetime</label><select id="share-hours"><option value="1">1 hour</option><option value="4" selected>4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option></select></div>
+            <button class="btn" type="submit" {% if not share_public_url %}disabled title="Configure an HTTPS address first"{% endif %}>Create opt-in invite</button>
+          </form>
+          {% if not share_public_url %}<div class="footnote">Phone sharing is disabled until this app is hosted behind HTTPS and its public address is configured. Localhost links cannot be opened by other phones.</div>{% endif %}
+          <div id="share-invite" style="display:none" class="share-box">
+            <div class="hint">Send this one-time link to the participant. The secret is shown only now.</div>
+            <div class="invite-row"><input id="share-link" readonly aria-label="Phone sharing invite link"><button class="btn small" id="copy-share-link" type="button">Copy</button></div>
+          </div>
+          <div id="share-list" class="share-list"><div class="empty">No phone invites created.</div></div>
+          <div class="footnote">Only the latest point is stored, not a route history. Stopping or expiring an invite deletes its saved point. Callsign and invite status metadata is purged after 30 days.</div>
+        </section>
+      </aside>
+    </section>
+  </main>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    let map = null, markerLayer = null, shareLayer = null, hazardLayer = null, incidents = [], responders = [], phoneShares = [], hazardAssessments = [], hazardAlerts = [], hazardShelters = [], selectedId = null, toastTimer = null, mapTilesUnavailable = false, networkNodes = [], networkManualLinks = [], previousOfflineNodes = null;
+    const statusLabels = {reported:'Reported · unverified',triaged:'Triaged',assigned:'Assigned',on_scene:'On scene',resolved:'Resolved',duplicate:'Duplicate',closed:'Closed'};
+    const categoryLabels = {'medical':'Medical','trapped person':'Trapped person','rescue request':'Rescue / evacuation','fire':'Fire','flood':'Flood','infrastructure':'Infrastructure','food and water':'Food and water','shelter':'Shelter','other':'Other'};
+    const transitions = {reported:['reported','triaged','assigned','resolved','duplicate'],triaged:['reported','triaged','assigned','resolved','duplicate'],assigned:['triaged','assigned','on_scene','resolved'],on_scene:['assigned','on_scene','resolved'],resolved:['resolved','triaged','closed'],duplicate:['duplicate','triaged','closed'],closed:['closed','triaged']};
+
+    async function request(url, options={}) {
+      const response = await fetch(url, {headers:{'Content-Type':'application/json'}, ...options});
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+      return data;
+    }
+    function lockForm(form, busyLabel) {
+      if (form.dataset.busy === 'true') return null;
+      form.dataset.busy = 'true';
+      const button = form.querySelector('button[type="submit"]');
+      const originalLabel = button?.textContent;
+      if (button) { button.disabled = true; button.textContent = busyLabel; }
+      return () => {
+        form.dataset.busy = 'false';
+        if (button) { button.disabled = false; button.textContent = originalLabel; }
+      };
+    }
+    function toast(message, error=false) {
+      const node = $('toast'); node.textContent = message; node.classList.toggle('error', error); node.style.display = 'block';
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => node.style.display = 'none', 4500);
+    }
+    function dateText(value) {
+      if (!value) return '—';
+      const date = new Date(value);
+      return Number.isNaN(date.getTime()) ? value : date.toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+    }
+    function priorityName(value) { return `P${value}`; }
+    function locationUrl(incident) {
+      if (incident.latitude == null || incident.longitude == null) return '';
+      const lat = Number(incident.latitude), lon = Number(incident.longitude);
+      return `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=16/${lat}/${lon}`;
+    }
+    function updateSummary(summary) {
+      $('summary-open').textContent = summary.incidents_open;
+      $('summary-p1').textContent = summary.p1_open;
+      $('summary-located').textContent = summary.located_open;
+      $('summary-units').textContent = `${summary.responders_available} / ${summary.responders_total}`;
+    }
+    function ensureMap() {
+      if (map || !window.L) return;
+      map = L.map('field-map', {scrollWheelZoom:false}).setView([22.5, 79], 4);
+      const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+      tiles.on('tileerror', () => {
+        mapTilesUnavailable = true;
+        updateMapStatus();
+      });
+      markerLayer = L.layerGroup().addTo(map); shareLayer = L.layerGroup().addTo(map); hazardLayer = L.layerGroup().addTo(map);
+      setTimeout(() => map.invalidateSize(), 100);
+    }
+    function renderMap() {
+      if (!window.L) {
+        $('map-fallback').style.display = 'block';
+        $('map-status').textContent = 'The map library did not load. Use the incident queue and coordinate links below.';
+        $('map-status').style.display = 'block';
+        return;
+      }
+      ensureMap(); markerLayer.clearLayers(); shareLayer.clearLayers(); hazardLayer.clearLayers();
+      const points = [];
+      const incidentGroups = new Map();
+      incidents.filter(i => i.latitude != null && i.longitude != null).forEach(i => {
+        const lat = Number(i.latitude), lon = Number(i.longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+        if (!incidentGroups.has(key)) incidentGroups.set(key, {point:[lat,lon], incidents:[]});
+        incidentGroups.get(key).incidents.push(i);
+      });
+      incidentGroups.forEach(group => {
+        const items = group.incidents;
+        const topPriority = Math.min(...items.map(i => Number(i.priority)));
+        const color = topPriority === 1 ? '#ff6565' : topPriority === 2 ? '#ffbd59' : topPriority === 3 ? '#56a4ff' : '#a9b7c7';
+        const marker = items.length > 1
+          ? L.marker(group.point, {icon:L.divIcon({className:'incident-cluster',html:`<span style="background:${color}">${items.length}</span>`,iconSize:[34,34],iconAnchor:[17,17]})})
+          : L.circleMarker(group.point, {radius:topPriority === 1 ? 9 : 7, color:'#fff', weight:1.5, fillColor:color, fillOpacity:.96});
+        const buttons = items.map(i => `<button type="button" class="map-report-link" data-map-incident="${escapeHtml(i.id)}"><strong>${escapeHtml(i.id)}</strong> · ${escapeHtml(priorityName(i.priority))} · ${escapeHtml(statusLabels[i.status] || i.status)}<br>${escapeHtml(categoryLabels[i.category] || i.category)} — ${escapeHtml(i.location_text)}</button>`).join('');
+        const count = items.length > 1 ? `<span class="map-count">${items.length}</span> reports at this point` : 'Incident location';
+        marker.bindPopup(`<strong>${count}</strong>${buttons}<a target="_blank" rel="noopener" href="${locationUrl(items[0])}">Open coordinates in OpenStreetMap</a>`);
+        marker.on('popupopen', event => event.popup.getElement().querySelectorAll('[data-map-incident]').forEach(button => button.addEventListener('click', () => openIncident(button.dataset.mapIncident))));
+        marker.addTo(markerLayer); points.push(group.point);
+      });
+      phoneShares.filter(s => s.sharing && s.latitude != null && s.longitude != null).forEach(s => {
+        const point = [Number(s.latitude), Number(s.longitude)];
+        const marker = L.circleMarker(point, {radius:9,color:'#e9ffff',weight:2,fillColor:s.stale?'#a8b6c4':'#19c9c2',fillOpacity:.95,dashArray:s.stale?'3 3':null});
+        marker.bindPopup(`<strong>Opt-in phone · ${escapeHtml(s.label)}</strong><br>${s.stale?'Last update is stale':'Sharing is live'}<br>±${Math.round(Number(s.accuracy))} m · ${dateText(s.recorded_at)}`);
+        marker.addTo(shareLayer); points.push(point);
+      });
+      hazardAssessments.forEach(site => {
+        const point = [Number(site.lat), Number(site.lon)];
+        if (!Number.isFinite(point[0]) || !Number.isFinite(point[1])) return;
+        const risk = String(site.risk || 'unknown').toLowerCase();
+        const color = risk === 'critical' ? '#ff596b' : risk === 'high' ? '#ff9847' : risk === 'moderate' ? '#f4d64f' : risk === 'low' ? '#55d99a' : '#aab8c7';
+        const marker = L.circleMarker(point, {radius:risk === 'critical' ? 10 : 8,color:'#fff',weight:1.5,fillColor:color,fillOpacity:.92});
+        const actions = (site.recommended_actions || []).slice(0,2).map(action => `<li>${escapeHtml(action)}</li>`).join('');
+        marker.bindPopup(`<strong>${escapeHtml(site.name)}</strong><br>${escapeHtml(site.state)} Â· ${escapeHtml(site.hazard)}<br><b>${escapeHtml(site.risk)} risk${site.risk_score == null ? '' : ` · ${escapeHtml(site.risk_score)}/100`}</b>${actions ? `<ul>${actions}</ul>` : ''}<small>Assessment point only · upstream demo data</small>`);
+        marker.addTo(hazardLayer); points.push(point);
+      });
+      updateMapStatus();
+      if (points.length === 1) map.setView(points[0], Math.max(map.getZoom(), 12));
+      else if (points.length > 1) map.fitBounds(points, {padding:[22,22],maxZoom:13});
+    }
+    function updateMapStatus() {
+      const status = $('map-status');
+      const totalPins = incidents.filter(i => i.latitude != null && i.longitude != null).length + phoneShares.filter(s => s.sharing && s.latitude != null && s.longitude != null).length + hazardAssessments.length;
+      if (mapTilesUnavailable) {
+        status.textContent = 'Map tiles could not load. Check your internet connection; report pins and the incident queue remain available.';
+        status.style.display = 'block';
+      } else if (!totalPins) {
+        status.textContent = incidents.length
+          ? 'No mapped points yet. Add latitude and longitude to a report, or use “Use this device’s location”. Landmark text is not geocoded automatically.'
+          : 'No reports, shared phones, or hazard assessment points are currently mapped.';
+        status.style.display = 'block';
+      } else status.style.display = 'none';
+    }
+    function renderHazards() {
+      const levels = {critical:0,high:0,moderate:0,low:0};
+      hazardAssessments.forEach(site => { const level=String(site.risk||'').toLowerCase(); if (level in levels) levels[level]++; else levels.low++; });
+      $('hazard-critical').textContent=levels.critical; $('hazard-high').textContent=levels.high; $('hazard-moderate').textContent=levels.moderate; $('hazard-low').textContent=levels.low;
+      $('hazard-source').textContent=`${hazardAssessments.length} assessed points · ${hazardConnection === 'connected' ? 'connected' : 'offline fallback'} · ${hazardSource || 'Source unavailable'}`;
+      $('hazard-source').textContent += ` | Live weather ${hazardAssessments.filter(site=>site.live_weather).length}/${hazardAssessments.length} | Updated ${hazardUpdatedAt ? new Date(hazardUpdatedAt).toLocaleString() : 'waiting'} | Simulated routes ${hazardSimulatedCount}`;
+      $('hazard-note').textContent=hazardNote || 'Hazard assessments are decision-support information, not official warnings or verified evacuation zones.';
+      const sites=[...hazardAssessments].sort((a,b)=>(Number(b.risk_score)||0)-(Number(a.risk_score)||0));
+      $('hazard-sites').innerHTML=sites.length?sites.map(site=>{
+        const level=String(site.risk||'unknown').toLowerCase();
+        return `<article class="hazard-site"><button type="button" data-hazard-site="${escapeHtml(site.id)}"><strong>${escapeHtml(site.name)}</strong><small>${escapeHtml(site.state)} · ${escapeHtml(site.hazard)}</small></button><span class="risk-badge ${escapeHtml(level)}">${escapeHtml(site.risk)}${site.risk_score==null?'':` · ${escapeHtml(site.risk_score)}`}</span></article>`;
+      }).join(''):'<div class="empty">No assessed hazard locations are available.</div>';
+      $('hazard-sites').querySelectorAll('[data-hazard-site]').forEach(button=>button.addEventListener('click',()=>{
+        const site=hazardAssessments.find(item=>String(item.id)===button.dataset.hazardSite); if(site&&map) map.setView([Number(site.lat),Number(site.lon)],12);
+      }));
+      const activeAlerts=hazardAlerts.filter(alert=>['critical','high'].includes(String(alert.severity||'').toLowerCase())).slice(0,6);
+      $('hazard-alerts').innerHTML=activeAlerts.map(alert=>`<article class="hazard-alert"><strong>${escapeHtml(alert.title||alert.village_name||'Hazard alert')}</strong><p>${escapeHtml(alert.message||'Review this assessed location and verify with the issuing authority.')}</p></article>`).join('');
+      $('hazard-simulations').innerHTML=hazardSimulations.length?`<strong>Automatic message route simulations</strong>${hazardSimulations.map(sim=>`<article class="hazard-alert"><strong>${escapeHtml(sim.location_name)} · ${escapeHtml(sim.kind)} notice</strong><p>${escapeHtml((sim.route_names||[]).join(' → '))} · simulated to relay only; no phone message sent.</p></article>`).join('')}`:'';
+      renderMap();
+    }
+    let hazardConnection='offline', hazardSource='', hazardNote='', hazardUpdatedAt='', hazardSimulatedCount=0, hazardSimulations=[];
+    async function loadHazards(force=false) {
+      $('hazard-refresh').disabled=true;
+      try {
+        const data=await request(force ? '/api/field/hazards/refresh' : '/api/field/hazards',{method:force?'POST':'GET'}); hazardAssessments=data.assessments||[]; hazardAlerts=data.alerts||[]; hazardShelters=data.shelters||[];
+        hazardConnection=data.connection||'offline'; hazardSource=data.source||'Source unavailable'; hazardNote=data.note||''; hazardUpdatedAt=data.updated_at||''; hazardSimulatedCount=data.simulated_alert_count||0; hazardSimulations=data.simulations||[]; renderHazards();
+      } catch(error) {
+        hazardAssessments=[]; hazardAlerts=[]; hazardShelters=[]; hazardConnection='offline'; hazardSource='Unavailable'; hazardNote=error.message; renderHazards();
+      } finally { $('hazard-refresh').disabled=false; }
+    }
+    function renderIncidents() {
+      const list = $('incident-list');
+      $('queue-count').textContent = `${incidents.length} shown`;
+      if (!incidents.length) { list.innerHTML = '<div class="empty">No reports match these filters.</div>'; renderMap(); return; }
+      list.innerHTML = incidents.map(i => {
+        const coords = i.latitude == null ? 'No coordinates' : `${Number(i.latitude).toFixed(5)}, ${Number(i.longitude).toFixed(5)}`;
+        const assigned = i.assigned_callsign ? ` · Unit ${escapeHtml(i.assigned_callsign)}` : '';
+        return `<article class="incident p${i.priority} ${i.id === selectedId ? 'selected' : ''}" data-incident="${escapeHtml(i.id)}" tabindex="0" role="button" aria-label="Open ${escapeHtml(i.id)}">
+          <div class="incident-head"><span class="incident-id">${escapeHtml(i.id)}</span><span class="badges"><span class="badge p${i.priority}">${priorityName(i.priority)}</span><span class="badge">${escapeHtml(statusLabels[i.status] || i.status)}</span></span></div>
+          <div class="incident-summary"><strong>${escapeHtml(categoryLabels[i.category] || i.category)}</strong> — ${escapeHtml(i.description)}</div>
+          <div class="incident-meta"><span>⌖ ${escapeHtml(i.location_text)}</span><span>${escapeHtml(coords)}</span><span>${Number(i.people_affected)} affected</span><span>${dateText(i.created_at)}</span>${i.assigned_callsign ? `<span>${assigned}</span>` : ''}</div>
+        </article>`;
+      }).join('');
+      list.querySelectorAll('[data-incident]').forEach(card => {
+        card.addEventListener('click', () => openIncident(card.dataset.incident));
+        card.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openIncident(card.dataset.incident); } });
+      });
+      renderMap();
+    }
+    function renderResponders() {
+      const root = $('unit-list');
+      if (!responders.length) { root.innerHTML = '<div class="empty">No units recorded yet.</div>'; return; }
+      root.innerHTML = responders.map(r => `<div class="unit"><div><strong>${escapeHtml(r.callsign)}</strong><small>${escapeHtml([r.team,r.capabilities].filter(Boolean).join(' · ') || 'No team details')}</small>${r.active_incident_id ? `<small>Assigned to ${escapeHtml(r.active_incident_id)}</small>` : ''}</div><div style="display:flex;align-items:center;gap:7px"><span class="unit-state ${escapeHtml(r.availability)}">${escapeHtml(r.availability.replace('_',' '))}</span>${r.availability !== 'assigned' ? `<button class="btn small" data-unit-status="${r.id}" data-status="${r.status === 'available' ? 'off_duty' : 'available'}">${r.status === 'available' ? 'Off duty' : 'Available'}</button>` : ''}</div></div>`).join('');
+      root.querySelectorAll('[data-unit-status]').forEach(button => button.addEventListener('click', async () => {
+        try { await request(`/api/field/responders/${button.dataset.unitStatus}`, {method:'PATCH',body:JSON.stringify({status:button.dataset.status})}); await loadAll(); toast('Responder availability updated.'); }
+        catch (error) { toast(error.message, true); }
+      }));
+    }
+    function renderPhoneShares() {
+      const root = $('share-list');
+      if (!phoneShares.length) { root.innerHTML = '<div class="empty">No phone invites created.</div>'; return; }
+      root.innerHTML = phoneShares.map(s => {
+        const state = s.revoked_at ? 'revoked' : !s.active ? 'expired' : s.sharing ? s.stale ? 'stale' : 'sharing' : 'waiting';
+        const location = s.sharing ? `${Number(s.latitude).toFixed(5)}, ${Number(s.longitude).toFixed(5)} · ±${Math.round(Number(s.accuracy))} m` : s.active ? 'Waiting for participant to start sharing' : 'No current coordinate';
+        const updated = s.recorded_at ? `Last update ${dateText(s.recorded_at)}` : `Invite expires ${dateText(s.expires_at)} UTC`;
+        return `<div class="share-item"><div class="share-item-head"><strong>${escapeHtml(s.label || 'Participant')} · ${escapeHtml(s.id)}</strong><span class="share-state ${state}">${state}</span></div><p>${escapeHtml(location)}</p><div class="share-item-head"><span class="hint">${escapeHtml(updated)}</span>${s.active?`<button class="btn small danger" data-revoke-share="${escapeHtml(s.id)}">Revoke</button>`:''}</div></div>`;
+      }).join('');
+      root.querySelectorAll('.share-item').forEach((card,index)=>{
+        const session=phoneShares[index];
+        const mobility={need_rescue:'Needs rescue / cannot evacuate',can_evacuate:'Can evacuate',safe:'Reported safe',unknown:'Status not provided'}[session.mobility_status||'unknown'];
+        const status=document.createElement('p'); status.innerHTML=`<strong>Participant status:</strong> ${escapeHtml(mobility)}`; card.insertBefore(status,card.lastElementChild);
+        if(session.sharing&&hazardAssessments.length){
+          const nearest=[...hazardAssessments].map(site=>({site,distance:distanceKm(Number(session.latitude),Number(session.longitude),Number(site.lat),Number(site.lon))})).sort((a,b)=>a.distance-b.distance)[0];
+          if(nearest&&nearest.distance<=25){const context=document.createElement('p');context.className='hint';context.textContent=`Closest assessed point: ${nearest.site.name} · ${nearest.site.risk} (${nearest.distance.toFixed(1)} km away). This is not zone membership.`;card.insertBefore(context,card.lastElementChild);}
+        }
+        if(!session.sharing||!session.messages_enabled||session.stale) return;
+        const kind=session.mobility_status==='need_rescue'?'rescue':session.mobility_status==='can_evacuate'?'relocation':'';
+        if(!kind) return;
+        const button=document.createElement('button'); button.type='button'; button.className=`btn small ${kind==='rescue'?'danger':''}`;
+        button.textContent=kind==='rescue'?'Queue rescue alert':'Queue relocation map';
+        button.addEventListener('click',()=>queueParticipantMessage(session,kind,button));
+        card.lastElementChild?.append(' ',button);
+      });
+      root.querySelectorAll('[data-revoke-share]').forEach(button => button.addEventListener('click', async () => {
+        try { await request(`/api/field/share-sessions/${encodeURIComponent(button.dataset.revokeShare)}`,{method:'DELETE'}); await loadLiveLocations(); toast('Invite revoked and its latest coordinate deleted.'); }
+        catch (error) { toast(error.message,true); }
+      }));
+    }
+    function distanceKm(lat1,lon1,lat2,lon2) {
+      const radians=value=>value*Math.PI/180, dLat=radians(lat2-lat1), dLon=radians(lon2-lon1);
+      const a=Math.sin(dLat/2)**2+Math.cos(radians(lat1))*Math.cos(radians(lat2))*Math.sin(dLon/2)**2;
+      return 6371*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+    }
+    function makeDirectionsUrl(fromLat,fromLon,toLat,toLon) {
+      const url=new URL('https://www.openstreetmap.org/directions');
+      url.searchParams.set('engine','fossgis_osrm_car');
+      url.searchParams.set('route',`${Number(fromLat)},${Number(fromLon)};${Number(toLat)},${Number(toLon)}`);
+      return url.toString();
+    }
+    async function queueParticipantMessage(session,kind,button) {
+      button.disabled=true;
+      try {
+        const nearest=[...hazardAssessments].map(site=>({site,distance:distanceKm(Number(session.latitude),Number(session.longitude),Number(site.lat),Number(site.lon))})).sort((a,b)=>a.distance-b.distance)[0];
+        const nearby=nearest&&nearest.distance<=25?nearest.site:null;
+        const context=nearby?` Nearby assessed site: ${nearby.name}, ${nearby.risk} risk (score ${nearby.risk_score??'unknown'}). This source is demonstration data; follow official alerts.`:'';
+        let body,map_url='';
+        if(kind==='rescue') body=`RescueNet: your status says you need rescue/cannot evacuate. Your shared location has been queued for coordinator review; this is not a confirmed dispatch.${context}`;
+        else {
+          const shelter=hazardShelters.find(item=>item.shelter_id===nearby?.shelter);
+          body=`RescueNet relocation guidance: follow the latest official evacuation instructions. ${shelter?`Suggested demo destination: ${shelter.shelter_name} (${shelter.region}).`:'No shelter destination is assigned in the hazard feed.'} Map routes are ordinary road directions and are not hazard-verified. Confirm route and shelter status locally.${context}`;
+          if(shelter&&Number.isFinite(Number(shelter.latitude))&&Number.isFinite(Number(shelter.longitude))) map_url=makeDirectionsUrl(session.latitude,session.longitude,shelter.latitude,shelter.longitude);
+        }
+        const result=await request('/api/hierarchy/dispatch',{method:'POST',body:JSON.stringify({phone_session_id:session.id,kind,text:body,map_url})});
+        toast(`${kind==='rescue'?'Rescue alert':'Relocation guidance'} queued for ${session.label} via ${result.message.relay_name}. Advance network hops on the national response map to deliver in this simulation.`);
+      } catch(error) { toast(error.message,true); }
+      finally { button.disabled=false; }
+    }
+    async function loadLiveLocations() {
+      try {
+        const data = await request('/api/field/share-sessions'); phoneShares = data.sessions;
+        renderPhoneShares(); renderMap();
+      } catch (error) { toast(error.message,true); }
+    }
+    function nodeLabel(node) { return `Node ${node.id} · ${node.role}${node.alive ? '' : ' · OFFLINE'}`; }
+    function renderNetwork(data) {
+      networkNodes = data.nodes || []; networkManualLinks = data.manual_links || [];
+      const offline = networkNodes.filter(node => !node.alive);
+      const alert = $('network-alert');
+      alert.classList.toggle('ok', offline.length === 0);
+      alert.textContent = offline.length
+        ? `NETWORK ALERT · ${offline.length} node${offline.length === 1 ? '' : 's'} offline: ${offline.map(n => `Node ${n.id} (${n.role})`).join(', ')}. Restore or reroute through another node.`
+        : 'NETWORK ONLINE · All simulator nodes are responding.';
+      $('network-summary').textContent = `${networkNodes.length} nodes · ${(data.links || []).length} active links · ${data.connected ? 'network connected' : 'network partition detected'} · simulation tick ${data.tick}`;
+      const options = networkNodes.map(node => `<option value="${node.id}" ${node.alive ? '' : 'disabled'}>${escapeHtml(nodeLabel(node))}</option>`).join('');
+      $('network-source').innerHTML = `<option value="">Select online node</option>${options}`;
+      $('network-target').innerHTML = `<option value="">Select online node</option>${options}`;
+      const nodeList = $('network-node-list');
+      nodeList.innerHTML = networkNodes.map(node => `<div class="network-node"><div><strong>Node ${node.id} · ${escapeHtml(node.role)}</strong><span class="node-state ${node.alive ? '' : 'down'}">${node.alive ? 'Online' : 'Offline'}</span></div><button class="btn small ${node.alive ? 'danger' : ''}" type="button" data-network-node="${node.id}" data-action="${node.alive ? 'fail' : 'restore'}">${node.alive ? 'Mark offline' : 'Restore'}</button></div>`).join('') || '<div class="empty">No simulator nodes are available.</div>';
+      nodeList.querySelectorAll('[data-network-node]').forEach(button => button.addEventListener('click', async () => {
+        button.disabled = true;
+        try { const result = await request(`/api/field/network/nodes/${button.dataset.networkNode}`, {method:'POST',body:JSON.stringify({action:button.dataset.action})}); renderNetwork({...data,...result}); await loadNetwork(); }
+        catch (error) { toast(error.message, true); }
+        finally { button.disabled = false; }
+      }));
+      const linkList = $('network-link-list');
+      linkList.innerHTML = networkManualLinks.length ? networkManualLinks.map(pair => `<div class="network-link"><strong>Node ${pair[0]} ↔ Node ${pair[1]}</strong><button class="btn small danger" type="button" data-network-unlink="${pair[0]},${pair[1]}">Disconnect</button></div>`).join('') : '<div class="empty">No operator-added links yet.</div>';
+      linkList.querySelectorAll('[data-network-unlink]').forEach(button => button.addEventListener('click', async () => {
+        const [source,target] = button.dataset.networkUnlink.split(',').map(Number);
+        try { await request('/api/field/network/links',{method:'POST',body:JSON.stringify({source,target,action:'disconnect'})}); await loadNetwork(); toast(`Disconnected node ${source} from node ${target}.`); }
+        catch (error) { toast(error.message,true); }
+      }));
+      const offlineIds = new Set(offline.map(node => node.id));
+      if (previousOfflineNodes !== null) {
+        const newlyOffline = offline.filter(node => !previousOfflineNodes.has(node.id));
+        if (newlyOffline.length) toast(`NETWORK ALERT: ${newlyOffline.map(node => `Node ${node.id}`).join(', ')} stopped responding.`, true);
+        const restored = [...previousOfflineNodes].filter(id => !offlineIds.has(id));
+        if (restored.length) toast(`Network restored: ${restored.map(id => `Node ${id}`).join(', ')} is back online.`);
+      }
+      previousOfflineNodes = offlineIds;
+    }
+    async function loadNetwork() {
+      try { renderNetwork(await request('/api/field/network')); }
+      catch (error) { $('network-alert').classList.remove('ok'); $('network-alert').textContent = `NETWORK STATUS UNAVAILABLE · ${error.message}`; }
+    }
+    async function loadAll() {
+      const params = new URLSearchParams({status:$('filter-status').value});
+      if ($('filter-query').value.trim()) params.set('q', $('filter-query').value.trim());
+      if ($('filter-priority').value) params.set('priority', $('filter-priority').value);
+      if ($('filter-category').value) params.set('category', $('filter-category').value);
+      try {
+        const [incidentData, responderData] = await Promise.all([
+          request(`/api/field/incidents?${params}`), request('/api/field/responders')
+        ]);
+        incidents = incidentData.incidents; responders = responderData.responders;
+        updateSummary(incidentData.summary); renderIncidents(); renderResponders();
+        await loadLiveLocations();
+        if (selectedId) {
+          const exists = await request(`/api/field/incidents/${encodeURIComponent(selectedId)}`).catch(() => null);
+          if (exists) renderDetail(exists.incident); else selectedId = null;
+        }
+      } catch (error) { toast(error.message, true); }
+    }
+    async function openIncident(id) {
+      selectedId = id;
+      try { const data = await request(`/api/field/incidents/${encodeURIComponent(id)}`); renderIncidents(); renderDetail(data.incident); }
+      catch (error) { toast(error.message, true); }
+    }
+    function renderDetail(i) {
+      const root = $('detail-panel');
+      const allowed = transitions[i.status] || [i.status];
+      const resourceOptions = responders.filter(r => r.status === 'available' && (!r.active_incident_id || r.id === i.assigned_resource_id));
+      const events = i.events.length ? i.events.map(e => `<li><time>${dateText(e.created_at)}${e.actor ? ` · ${escapeHtml(e.actor)}` : ''}</time><strong>${escapeHtml(e.event_type.replace('_',' '))}</strong><p>${escapeHtml(e.details)}</p></li>`).join('') : '<li class="hint">No activity recorded.</li>';
+      const mapLink = locationUrl(i);
+      root.innerHTML = `<div class="panel-title"><div><h2>${escapeHtml(i.id)}</h2><div class="hint">Reported ${dateText(i.created_at)} · ${escapeHtml(i.location_source)} location</div></div><span class="badge p${i.priority}">${priorityName(i.priority)}</span></div>
+        <p style="margin:0 0 8px">${escapeHtml(i.description)}</p><div class="hint">${escapeHtml(categoryLabels[i.category] || i.category)} · ${escapeHtml(i.location_text)} · ${Number(i.people_affected)} affected</div>
+        ${i.hazards ? `<div style="margin-top:6px;color:#ffd085"><strong>Hazards:</strong> ${escapeHtml(i.hazards)}</div>` : ''}
+        ${mapLink ? `<div style="margin-top:6px"><a href="${mapLink}" target="_blank" rel="noopener">Open reported coordinates in OpenStreetMap ↗</a></div>` : '<div class="hint" style="margin-top:6px">No coordinates supplied. Use the location description to follow up.</div>'}
+        <form id="update-form" style="margin-top:13px"><div class="detail-fields">
+          <div class="field"><label for="detail-status">Status</label><select id="detail-status">${allowed.map(s => `<option value="${s}" ${s === i.status ? 'selected' : ''}>${escapeHtml(statusLabels[s] || s)}</option>`).join('')}</select></div>
+          <div class="field"><label for="detail-priority">Priority</label><select id="detail-priority">${[1,2,3,4].map(p => `<option value="${p}" ${p === i.priority ? 'selected' : ''}>P${p}</option>`).join('')}</select></div>
+          <div class="field full"><label for="detail-resource">Assigned unit</label><select id="detail-resource"><option value="">Unassigned</option>${resourceOptions.map(r => `<option value="${r.id}" ${r.id === i.assigned_resource_id ? 'selected' : ''}>${escapeHtml(r.callsign)}${r.team ? ` — ${escapeHtml(r.team)}` : ''}</option>`).join('')}</select></div>
+          <div class="field full"><label for="detail-actor">Operator callsign / role (optional)</label><input id="detail-actor" maxlength="80" placeholder="e.g. Operations desk"></div>
+          <div class="field full"><label for="detail-note">Activity note (optional)</label><textarea id="detail-note" maxlength="1200" placeholder="Record a concise update or handoff"></textarea></div>
+        </div><div class="form-foot"><span class="hint">Updates are timestamped in the local activity log.</span><button class="btn primary" type="submit">Save update</button></div></form>
+        <h3 style="font-size:12px;margin:15px 0 0">Activity history</h3><ul class="timeline">${events}</ul>`;
+      $('update-form').addEventListener('submit', saveUpdate);
+      const meshNodes = (i.mesh_nodes || []).filter(node => node.id !== 0 && node.alive && node.role !== 'hq');
+      const canDispatch = ['triaged','assigned','on_scene'].includes(i.status);
+      const nodeOptions = meshNodes.map(node => `<option value="${node.id}">Node ${node.id} (${escapeHtml(node.role)})</option>`).join('');
+      const meshPanel = document.createElement('section');
+      meshPanel.className = 'mesh-panel';
+      meshPanel.innerHTML = `<div class="panel-title"><div><h3>Emergency mesh handoff</h3><div class="hint">Send a reviewed summary through the network simulator to command post node 0.</div></div><a class="btn small" href="/simulator">Open simulator</a></div>
+        <p class="hint">Simulation only. The packet includes this report ID, priority, landmark, and assistance summary. Report coordinates and opt-in phone locations are not sent. Delivery is not a real alert.</p>
+        <form id="mesh-form" class="mesh-form"><div class="field"><label for="mesh-source">Simulated originating field node</label><select id="mesh-source" required ${!canDispatch || !meshNodes.length ? 'disabled' : ''}><option value="">Choose an active node</option>${nodeOptions}</select></div><button class="btn primary" type="submit" ${!canDispatch || !meshNodes.length ? 'disabled' : ''}>Send to simulated mesh</button></form>
+        ${!canDispatch ? '<div class="footnote">Triage the report before sending its summary through the simulation.</div>' : !meshNodes.length ? '<div class="footnote">No active field nodes are available. Restore a node in the simulator.</div>' : ''}
+        <div class="mesh-dispatch-list" id="mesh-dispatch-list"></div>`;
+      root.appendChild(meshPanel);
+      renderMeshDispatches(i.mesh_dispatches || []);
+      $('mesh-form').addEventListener('submit', sendIncidentToMesh);
+    }
+    function renderMeshDispatches(dispatches) {
+      const root = $('mesh-dispatch-list');
+      if (!root) return;
+      if (!dispatches.length) { root.innerHTML = '<div class="hint">No simulator transmissions for this report yet.</div>'; return; }
+      root.innerHTML = dispatches.map(d => {
+        const delivery = d.delivery;
+        const status = delivery?.status || 'Simulator history unavailable';
+        const stateClass = status.toLowerCase().replace(/[^a-z]+/g,'-');
+        const route = delivery?.route?.length ? `Route: ${delivery.route.join(' → ')}` : `Node ${d.source_node} → ${d.destination_node}`;
+        const ack = delivery?.ack_confirmed ? ' · ACK confirmed' : '';
+        return `<article class="mesh-dispatch"><div><strong>${escapeHtml(d.message_id)}</strong> · <span class="mesh-status ${stateClass}">${escapeHtml(status)}${ack}</span></div><p>${escapeHtml(d.category)} · ${escapeHtml(route)} · Sent ${dateText(d.created_at)}</p>${!delivery ? '<p>The simulator was restarted, so its in-memory delivery record is no longer available.</p>' : ''}</article>`;
+      }).join('');
+    }
+    async function refreshSelectedMesh() {
+      if (!selectedId || !$('mesh-dispatch-list')) return;
+      try { const data = await request(`/api/field/incidents/${encodeURIComponent(selectedId)}`); renderMeshDispatches(data.incident.mesh_dispatches || []); }
+      catch (_) { /* Keep the current detail visible if a refresh is temporarily unavailable. */ }
+    }
+    async function sendIncidentToMesh(event) {
+      event.preventDefault();
+      const release = lockForm(event.currentTarget, 'Sending…');
+      if (!release) return;
+      const incidentId = selectedId;
+      try {
+        const result = await request(`/api/field/incidents/${encodeURIComponent(incidentId)}/mesh`, {method:'POST',body:JSON.stringify({source_node:Number($('mesh-source').value),actor:$('detail-actor').value})});
+        await openIncident(incidentId);
+        toast(`Sent ${result.message.msg_id} into the simulator (${result.message.status}). Open the simulator and advance ticks to see routing and delivery.`);
+      } catch (error) { toast(error.message, true); }
+      finally { release(); }
+    }
+    async function saveUpdate(event) {
+      event.preventDefault();
+      const release = lockForm(event.currentTarget, 'Saving…');
+      if (!release) return;
+      const data = {status:$('detail-status').value,priority:Number($('detail-priority').value),resource_id:$('detail-resource').value,actor:$('detail-actor').value,note:$('detail-note').value};
+      try { await request(`/api/field/incidents/${encodeURIComponent(selectedId)}`, {method:'PATCH',body:JSON.stringify(data)}); await loadAll(); toast('Incident update saved to the activity log.'); }
+      catch (error) { toast(error.message, true); }
+      finally { release(); }
+    }
+
+    $('report-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const release = lockForm(form, 'Saving report…');
+      if (!release) return;
+      const data = {category:$('report-category').value,priority:Number($('report-priority').value),description:$('report-description').value,location_text:$('report-location').value,latitude:$('report-lat').value,longitude:$('report-lon').value,location_source:$('location-source').value,people_affected:$('report-people').value,hazards:$('report-hazards').value,reported_by:$('report-reporter').value};
+      try {
+        const result = await request('/api/field/incidents',{method:'POST',body:JSON.stringify(data)});
+        selectedId = result.incident.id; form.reset(); $('report-priority').value='2'; $('report-people').value='1'; $('location-source').value='reported';
+        $('filter-status').value='open'; await loadAll(); await openIncident(selectedId); toast(`Saved ${result.incident.id}. Report remains unverified until your team checks it.`);
+      } catch (error) { toast(error.message, true); }
+      finally { release(); }
+    });
+    $('network-link-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const source = Number($('network-source').value), target = Number($('network-target').value);
+      if (!Number.isInteger(source) || !Number.isInteger(target)) { toast('Choose two online nodes to connect.', true); return; }
+      try { await request('/api/field/network/links',{method:'POST',body:JSON.stringify({source,target,action:'connect'})}); await loadNetwork(); toast(`Connected node ${source} ↔ node ${target}.`); }
+      catch (error) { toast(error.message,true); }
+    });
+    $('network-refresh').addEventListener('click', loadNetwork);
+    $('hazard-refresh').addEventListener('click', () => loadHazards(true));
+    $('unit-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const release = lockForm(form, 'Adding unit…');
+      if (!release) return;
+      try {
+        await request('/api/field/responders',{method:'POST',body:JSON.stringify({callsign:$('unit-callsign').value,team:$('unit-team').value,capabilities:$('unit-capabilities').value})});
+        form.reset(); await loadAll(); toast('Responder unit added.');
+      } catch (error) { toast(error.message, true); }
+      finally { release(); }
+    });
+    $('share-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      try {
+        const result = await request('/api/field/share-sessions',{method:'POST',body:JSON.stringify({hours:Number($('share-hours').value)})});
+        $('share-link').value = result.session.share_url; $('share-invite').style.display='block';
+        await loadLiveLocations(); toast('Opt-in invite created. Send it only to the intended participant.');
+      } catch (error) { toast(error.message,true); }
+    });
+    $('copy-share-link').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText($('share-link').value); toast('Invite link copied.'); }
+      catch (_) { $('share-link').select(); document.execCommand('copy'); toast('Invite link copied.'); }
+    });
+    $('use-location').addEventListener('click', () => {
+      if (!navigator.geolocation) { toast('Device location is not available in this browser.', true); return; }
+      $('use-location').disabled = true; $('use-location').textContent = 'Getting location…';
+      navigator.geolocation.getCurrentPosition(position => {
+        $('report-lat').value = position.coords.latitude.toFixed(6); $('report-lon').value = position.coords.longitude.toFixed(6); $('location-source').value = 'gps';
+        $('use-location').disabled = false; $('use-location').textContent = 'Use this device’s location'; toast('Coordinates filled. Confirm they match the reported location.');
+      }, error => {
+        $('use-location').disabled = false; $('use-location').textContent = 'Use this device’s location';
+        toast(error.code === 1 ? 'Location permission was not granted.' : 'Could not read device location; enter a landmark instead.', true);
+      }, {enableHighAccuracy:true,timeout:12000,maximumAge:30000});
+    });
+    $('refresh').addEventListener('click', loadAll);
+    ['filter-status','filter-priority','filter-category'].forEach(id => $(id).addEventListener('change', loadAll));
+    let searchTimer = null; $('filter-query').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer=setTimeout(loadAll,250); });
+    window.addEventListener('resize', () => { if (map) map.invalidateSize(); });
+    loadAll();
+    loadNetwork();
+    loadHazards();
+    setInterval(loadLiveLocations,10000);
+    setInterval(loadHazards,60000);
+    setInterval(loadNetwork,4000);
+    setInterval(refreshSelectedMesh,3000);
+  </script>
+</body>
+</html>
