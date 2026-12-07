@@ -1,5 +1,7 @@
 # RescueNet 3.0 – Autonomous, Energy-Aware & Fault-Tolerant Emergency Communication Network
 
+**Public demo:** [rescuenet-mdw5.onrender.com](https://rescuenet-mdw5.onrender.com) · [GitHub source](https://github.com/akhil915/RescueNet)
+
 RescueNet 3.0 is an advanced, discrete-time simulation and live command-center platform designed for post-disaster emergency ad-hoc networks (MANET / DTN). In catastrophic scenarios where cellular towers, power grids, and central routers are destroyed, RescueNet 3.0 provides an autonomous, resilient mesh communication system featuring an **Autonomous Rescue Drone (DTN Data Mule)**, **Tarjan Bridge/Articulation Analytics**, **HMAC-SHA256 SOS Integrity**, **Distance-Based Wireless Channel Noise**, and a **Live Drag-and-Drop Command Center**.
 
 ## Field Operations Workspace
